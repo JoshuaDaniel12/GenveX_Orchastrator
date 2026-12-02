@@ -59,7 +59,7 @@ export default function AICompanionPage() {
     try {
       const iotState = useIoTStore.getState();
       const context = `
-Industry: ${industryConfig.name}
+Industry: ${industryConfig?.name ?? 'Unknown'}
 Connected to Hardware: ${iotState.isConnected ? 'YES' : 'NO'}
 CO2 Level: ${iotState.co2_ppm ?? 'Unknown'} ppm
 Pump Status: ${iotState.pump ? 'ON' : 'OFF'}

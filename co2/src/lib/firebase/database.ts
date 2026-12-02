@@ -41,6 +41,28 @@ export function subscribeTo<T>(
 }
 
 /**
+ * Subscribe to Firebase Realtime Database connection state (.info/connected).
+ * Returns an unsubscribe function.
+ */
+export function subscribeToConnectionStatus(
+  callback: (connected: boolean) => void
+): Unsubscribe {
+  const db = getFirebaseDatabase();
+  const connectedRef = ref(db, '.info/connected');
+
+  return onValue(
+    connectedRef,
+    (snapshot) => {
+      callback(snapshot.val() === true);
+    },
+    (error) => {
+      console.error('Firebase connection status error:', error);
+      callback(false);
+    }
+  );
+}
+
+/**
  * Subscribe to the legacy IoT data structure (ESP32 compatible).
  * Paths: /iot/co2_ppm, /iot/approval, /iot/pump, /iot/emergencyStop, /iot/status
  */
@@ -51,6 +73,7 @@ export function subscribeToIoT(
     pump: boolean;
     emergencyStop: boolean;
     status: string;
+    error?: string;
   }) => void
 ): Unsubscribe {
   const db = getFirebaseDatabase();
@@ -61,13 +84,23 @@ export function subscribeToIoT(
     (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
+        if (!data || typeof data !== 'object') {
+          callback({
+            co2_ppm: null,
+            approval: false,
+            pump: false,
+            emergencyStop: false,
+            status: 'NO_DATA',
+          });
+          return;
+        }
         
         // Robust co2_ppm parsing
         let parsedCO2: number | null = null;
         const rawCO2 = data.co2_ppm ?? data.co2 ?? data.CO2_ppm ?? data.CO2;
-        if (rawCO2 !== undefined && rawCO2 !== null && rawCO2 !== '') {
+        if (rawCO2 !== undefined && rawCO2 !== null && rawCO2 !== '' && typeof rawCO2 !== 'boolean') {
           const num = Number(rawCO2);
-          if (!isNaN(num)) parsedCO2 = num;
+          if (Number.isFinite(num)) parsedCO2 = num;
         }
 
         // Robust approval parsing
@@ -84,7 +117,7 @@ export function subscribeToIoT(
 
         // Robust status parsing
         let parsedStatus = 'OFFLINE';
-        if (data.status) {
+        if (data.status !== undefined && data.status !== null && String(data.status).trim() !== '') {
           parsedStatus = String(data.status).toUpperCase();
         } else if (parsedEStop) {
           parsedStatus = 'E-STOP';
@@ -119,6 +152,7 @@ export function subscribeToIoT(
         pump: false,
         emergencyStop: false,
         status: 'ERROR',
+        error: error.message || 'Firebase subscription error',
       });
     }
   );

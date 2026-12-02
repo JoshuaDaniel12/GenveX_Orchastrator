@@ -22,7 +22,7 @@ export default function ConversionsPage() {
 
         <button
           className="btn btn--secondary btn--sm"
-          onClick={() => exportIndustryCSV(selectedIndustry, 'conversion')}
+          onClick={() => selectedIndustry && exportIndustryCSV(selectedIndustry, 'conversion')}
           style={{ display: 'flex', alignItems: 'center', gap: 6 }}
         >
           <Download size={14} />

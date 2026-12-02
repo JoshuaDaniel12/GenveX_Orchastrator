@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { IoTState } from '@/types/iot';
-import { subscribeToIoT, writeCommand, writeEmergencyStop } from '@/lib/firebase/database';
+import { subscribeToConnectionStatus, subscribeToIoT, writeCommand, writeEmergencyStop } from '@/lib/firebase/database';
 
 interface IoTStoreState extends IoTState {
   // Actions
@@ -26,11 +26,32 @@ export const useIoTStore = create<IoTStoreState>((set, get) => ({
   history: [],
 
   startListening: () => {
-    const unsubscribe = subscribeToIoT((data) => {
+    set({ isConnected: false, connectionError: null });
+
+    const unsubscribeConnection = subscribeToConnectionStatus((connected) => {
+      set((state) => ({
+        isConnected: state.connectionError ? false : connected,
+      }));
+    });
+
+    const unsubscribeIoT = subscribeToIoT((data) => {
+      if (data.error) {
+        set({
+          co2_ppm: null,
+          approval: false,
+          pump: false,
+          emergencyStop: false,
+          status: 'ERROR',
+          isConnected: false,
+          connectionError: data.error,
+        });
+        return;
+      }
+
       const currentHistory = get().history;
       let newHistory = currentHistory;
 
-      if (data.co2_ppm !== null && typeof data.co2_ppm === 'number') {
+      if (data.co2_ppm !== null && typeof data.co2_ppm === 'number' && Number.isFinite(data.co2_ppm)) {
         const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         newHistory = [
           ...currentHistory.slice(-29),
@@ -51,10 +72,9 @@ export const useIoTStore = create<IoTStoreState>((set, get) => ({
       });
     });
 
-    set({ isConnected: true });
-
     return () => {
-      unsubscribe();
+      unsubscribeConnection();
+      unsubscribeIoT();
       set({ isConnected: false });
     };
   },

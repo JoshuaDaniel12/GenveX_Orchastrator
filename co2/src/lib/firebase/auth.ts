@@ -42,13 +42,16 @@ export async function signUp(
   const db = getFirebaseDatabase();
   const userRef = ref(db, `users/${credential.user.uid}`);
   
+  const now = Date.now();
   const defaultProfile: Omit<UserProfile, 'uid'> = {
     email,
     displayName,
-    role: 'operator',
+    role: 'manager',
     companyId: 'default_company',
-    lastActive: new Date().toISOString(),
-    status: 'active'
+    industry: null,
+    permissions: [],
+    createdAt: now,
+    lastLogin: now,
   };
   
   await set(userRef, defaultProfile);

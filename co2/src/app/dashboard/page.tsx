@@ -167,7 +167,18 @@ export default function DashboardOverview() {
     return trendDataDemo;
   }, [isCO2, history, co2_ppm, trendDataDemo]);
 
-  let kpiCards = [];
+  let kpiCards: Array<{
+    label: string;
+    value: string | number;
+    unit: string;
+    trend: 'up' | 'down' | 'neutral';
+    trendValue: string;
+    icon: string;
+    accent: string;
+    isLive?: boolean;
+    isEstimated?: boolean;
+    isCurrency?: boolean;
+  }> = [];
 
   if (isCO2) {
     kpiCards = [

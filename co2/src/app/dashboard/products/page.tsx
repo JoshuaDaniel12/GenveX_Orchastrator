@@ -24,7 +24,7 @@ export default function ProductsPage() {
 
         <button
           className="btn btn--secondary btn--sm"
-          onClick={() => exportIndustryCSV(selectedIndustry, 'revenue', { currency })}
+          onClick={() => selectedIndustry && exportIndustryCSV(selectedIndustry, 'revenue', { currency })}
           style={{ display: 'flex', alignItems: 'center', gap: 6 }}
         >
           <Download size={14} />

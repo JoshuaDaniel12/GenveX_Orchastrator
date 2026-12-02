@@ -37,7 +37,7 @@ export default function EnvironmentalPage() {
           {demoMode && <span className="status-badge status-badge--demo"><AlertTriangle size={10} /> DEMO DATA</span>}
           <button
             className="btn btn--secondary btn--sm"
-            onClick={() => exportIndustryCSV(selectedIndustry, 'environmental', { currency })}
+            onClick={() => selectedIndustry && exportIndustryCSV(selectedIndustry, 'environmental', { currency })}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <Download size={14} />

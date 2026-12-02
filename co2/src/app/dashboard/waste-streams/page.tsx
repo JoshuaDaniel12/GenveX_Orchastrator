@@ -26,7 +26,7 @@ export default function WasteStreamsPage() {
 
         <button
           className="btn btn--secondary btn--sm"
-          onClick={() => exportIndustryCSV(selectedIndustry, 'waste', { currency })}
+          onClick={() => selectedIndustry && exportIndustryCSV(selectedIndustry, 'waste', { currency })}
           style={{ display: 'flex', alignItems: 'center', gap: 6 }}
         >
           <Download size={14} />

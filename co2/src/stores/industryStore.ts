@@ -30,7 +30,7 @@ export const useIndustryStore = create<IndustryState>()(
     {
       name: 'industry-selection',
       partialize: (state) => ({ selectedIndustry: state.selectedIndustry }),
-      onRehydrate: () => {
+      onRehydrateStorage: () => {
         return (state) => {
           if (state?.selectedIndustry) {
             const config = getIndustryDefinition(state.selectedIndustry);

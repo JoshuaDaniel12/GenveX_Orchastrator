@@ -86,7 +86,7 @@ export function exportIndustryCSV(
     csv += `=== 2. WASTE STREAM INVENTORY & CLASSIFICATION ===\n`;
     csv += `Stream Name,Hazard Level,Unit of Measure,Typical Chemical Composition,Description\n`;
     industry.wasteStreams.forEach((ws) => {
-      csv += `${escapeCSV(ws.name)},${escapeCSV(ws.hazardLevel.toUpperCase())},${escapeCSV(ws.unit)},${escapeCSV(ws.typicalComposition.join(' | '))},${escapeCSV(ws.description)}\n`;
+      csv += `${escapeCSV(ws.name)},${escapeCSV(ws.hazardLevel.toUpperCase())},${escapeCSV(ws.unit)},${escapeCSV((ws.typicalComposition || []).join(' | '))},${escapeCSV(ws.description)}\n`;
     });
     csv += `\n`;
   }
@@ -152,7 +152,7 @@ export function exportMasterAllIndustriesCSV(options: ExportOptions = {}) {
   csv += `Industry Sector,Stream Name,Hazard Level,Unit,Chemical Composition,Description\n`;
   industries.forEach((ind) => {
     ind.wasteStreams.forEach((ws) => {
-      csv += `${escapeCSV(ind.name)},${escapeCSV(ws.name)},${escapeCSV(ws.hazardLevel.toUpperCase())},${escapeCSV(ws.unit)},${escapeCSV(ws.typicalComposition.join(' | '))},${escapeCSV(ws.description)}\n`;
+      csv += `${escapeCSV(ind.name)},${escapeCSV(ws.name)},${escapeCSV(ws.hazardLevel.toUpperCase())},${escapeCSV(ws.unit)},${escapeCSV((ws.typicalComposition || []).join(' | '))},${escapeCSV(ws.description)}\n`;
     });
   });
   csv += `\n`;

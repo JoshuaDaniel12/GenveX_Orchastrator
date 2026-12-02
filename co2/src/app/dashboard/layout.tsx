@@ -6,6 +6,7 @@ import Sidebar from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import FaultyTerminal from '@/components/ui/FaultyTerminal/FaultyTerminal';
 import { useAppStore } from '@/stores/appStore';
+import { useAuthStore } from '@/stores/authStore';
 import { useIoTStore } from '@/stores/iotStore';
 import { isFirebaseConfigured } from '@/lib/firebase/config';
 
@@ -15,15 +16,16 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const { sidebarCollapsed, demoMode } = useAppStore();
+  const { firebaseUser, isInitialized } = useAuthStore();
   const { startListening, emergencyStop } = useIoTStore();
 
-  // Start IoT listeners when dashboard mounts
+  // Start IoT listeners only after Firebase Auth initializes with a signed-in user
   useEffect(() => {
-    if (isFirebaseConfigured()) {
+    if (isFirebaseConfigured() && isInitialized && firebaseUser) {
       const stopListening = startListening();
       return stopListening;
     }
-  }, [startListening]);
+  }, [startListening, isInitialized, firebaseUser]);
 
   return (
     <AuthGuard>
