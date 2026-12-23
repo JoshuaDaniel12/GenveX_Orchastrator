@@ -1,310 +1,252 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Html } from '@react-three/drei';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { useIoTStore } from '@/stores/iotStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
+import {
+  CentrifugalPump,
+  Centrifuge,
+  ControlCabinet,
+  ControlValve,
+  Foundation,
+  HazardStripe,
+  HmiScreen,
+  IndustrialFloor,
+  IndustrialLighting,
+  IndustrialPipe,
+  IndustrialSilo,
+  InstrumentPanel,
+  PipeRack,
+  Platform,
+  PressureVessel,
+  PhotobioreactorArray,
+  StorageSphere,
+} from '../IndustrialParts';
 
-/* ============================================================
-   MICROALGAE BIOMASS — TUBULAR PHOTOBIOREACTOR (PBR)
-   Process: CO₂ Biofixation + Photosynthesis → High-Value Bio-Lipids & Protein
-   3D Scene: Borosilicate glass tube arrays, full-spectrum LED panels,
-   CO₂ micro-sparger bubbling, nutrient dosing & disc-stack centrifuge.
-   ============================================================ */
+function PhotobioreactorPlant() {
+  const { co2_ppm, emergencyStop } = useIoTStore();
+  const { speed, selectedEquipment, selectEquipment } = useDigitalTwinStore();
+  const { benchmark, values, active } = useIndustrialTelemetry('microalgae_biomass');
+  if (!benchmark) return null;
 
-function TubularPhotobioreactorArray({ onClick }: { onClick: () => void }) {
-  const { co2_ppm, pump, emergencyStop } = useIoTStore();
-  const bubblesRef = useRef<THREE.InstancedMesh>(null!);
-  const count = 36;
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-
-  const tubePositions = [-1.5, -0.9, -0.3, 0.3, 0.9, 1.5];
-
-  const bubbles = useRef(
-    Array.from({ length: count }, () => ({
-      tubeIdx: Math.floor(Math.random() * tubePositions.length),
-      y: Math.random() * 3,
-      speed: 0.5 + Math.random() * 0.6,
-      scale: 0.02 + Math.random() * 0.03,
-    }))
-  );
-
-  useFrame((_, delta) => {
-    if (!bubblesRef.current) return;
-    const active = pump && !emergencyStop;
-    const intensity = co2_ppm ? Math.min(co2_ppm / 900, 1.5) : 0.8;
-
-    bubbles.current.forEach((b, i) => {
-      if (active) {
-        b.y += delta * b.speed * intensity;
-        if (b.y > 3.0) b.y = 0.2;
-      }
-      const x = tubePositions[b.tubeIdx];
-      dummy.position.set(-1.8 + x, 0.4 + b.y, (Math.random() - 0.5) * 0.1);
-      dummy.scale.setScalar(active ? b.scale : 0);
-      dummy.updateMatrix();
-      bubblesRef.current.setMatrixAt(i, dummy.matrix);
-    });
-    bubblesRef.current.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <group position={[-1.8, 0, 0]} onClick={onClick}>
-      {/* Borosilicate Glass Tubes Array */}
-      {tubePositions.map((x, i) => (
-        <group key={i} position={[x, 1.8, 0]}>
-          {/* Glass Outer Shell */}
-          <mesh>
-            <cylinderGeometry args={[0.22, 0.22, 3.2, 20]} />
-            <meshStandardMaterial
-              color="#22C55E"
-              roughness={0.1}
-              metalness={0.1}
-              transparent
-              opacity={0.45}
-            />
-          </mesh>
-          {/* Inner Dense Algal Broth Core */}
-          <mesh>
-            <cylinderGeometry args={[0.18, 0.18, 3.1, 16]} />
-            <meshStandardMaterial
-              color="#15803D"
-              roughness={0.4}
-              metalness={0.0}
-              transparent
-              opacity={0.8}
-            />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Top & Bottom U-Bend Manifolds */}
-      <mesh position={[0, 3.5, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.1, 0.1, 3.6, 12]} />
-        <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh position={[0, 0.2, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.12, 0.12, 3.6, 12]} />
-        <meshStandardMaterial color="#00FF50" metalness={0.8} roughness={0.2} />
-      </mesh>
-
-      {/* CO2 Micro-Bubbles */}
-      <instancedMesh ref={bubblesRef} args={[undefined, undefined, count]}>
-        <sphereGeometry args={[1, 6, 6]} />
-        <meshStandardMaterial color="#86EFAC" transparent opacity={0.8} />
-      </instancedMesh>
-
-      <Html position={[0, 4.2, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.95)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#22C55E', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #22C55E55', textAlign: 'center' }}>
-          <div>Tubular Photobioreactor (PBR)</div>
-          <div style={{ fontSize: 8, color: '#86EFAC' }}>CO₂ Biofixation &bull; Chlorella Vulgaris</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function LEDSpectrumGrowPanels({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-  const ledGlowRef = useRef<THREE.PointLight>(null!);
-
-  useFrame(({ clock }) => {
-    if (ledGlowRef.current) {
-      const active = pump && !emergencyStop;
-      ledGlowRef.current.intensity = active ? 2.2 + Math.sin(clock.elapsedTime * 3) * 0.3 : 0.2;
-    }
-  });
-
-  return (
-    <group position={[-1.8, 1.8, -0.6]} onClick={onClick}>
-      {/* Vertical LED Stanchions */}
-      {[-1.2, 0, 1.2].map((x) => (
-        <mesh key={x} position={[x, 0, 0]}>
-          <boxGeometry args={[0.4, 3.0, 0.08]} />
-          <meshStandardMaterial color="#EC4899" emissive="#DB2777" emissiveIntensity={pump && !emergencyStop ? 1.4 : 0.1} />
-        </mesh>
-      ))}
-
-      <pointLight ref={ledGlowRef} position={[0, 0, 0.4]} color="#EC4899" distance={5} />
-    </group>
-  );
-}
-
-function CentrifugeSeparator({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-  const rotorRef = useRef<THREE.Mesh>(null!);
-
-  useFrame((_, delta) => {
-    if (rotorRef.current && pump && !emergencyStop) {
-      rotorRef.current.rotation.y += delta * 12;
-    }
-  });
-
-  return (
-    <group position={[2.2, 0, 0]} onClick={onClick}>
-      {/* Disc-Stack Centrifuge Body */}
-      <mesh position={[0, 1.4, 0]}>
-        <cylinderGeometry args={[0.7, 0.5, 1.8, 24]} />
-        <meshStandardMaterial color="#334155" metalness={0.9} roughness={0.2} />
-      </mesh>
-      {/* Top Inlet Dome */}
-      <mesh position={[0, 2.4, 0]}>
-        <sphereGeometry args={[0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#E2E8F0" metalness={0.9} roughness={0.15} />
-      </mesh>
-      {/* Spinning Internal Rotor Spindle (Visible through glass window) */}
-      <mesh ref={rotorRef} position={[0, 1.4, 0.45]}>
-        <boxGeometry args={[0.3, 0.6, 0.1]} />
-        <meshStandardMaterial color="#10B981" metalness={0.9} roughness={0.2} />
-      </mesh>
-
-      <Html position={[0, 3.1, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.92)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#34D399', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #05966955' }}>
-          Disc-Stack Centrifuge
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function AlgaeBiomassSilo({ onClick }: { onClick: () => void }) {
-  return (
-    <group position={[5.2, 0, 0]} onClick={onClick}>
-      {/* Stainless Biomass Storage Silo */}
-      <mesh position={[0, 2.2, 0]}>
-        <cylinderGeometry args={[0.9, 0.9, 2.8, 24]} />
-        <meshStandardMaterial color="#059669" metalness={0.8} roughness={0.25} />
-      </mesh>
-      {/* Top Cone */}
-      <mesh position={[0, 3.9, 0]}>
-        <coneGeometry args={[0.9, 0.6, 24]} />
-        <meshStandardMaterial color="#047857" metalness={0.8} roughness={0.25} />
-      </mesh>
-      {/* Bottom Discharge Chute */}
-      <mesh position={[0, 0.5, 0]}>
-        <cylinderGeometry args={[0.9, 0.3, 0.6, 24]} />
-        <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.25} />
-      </mesh>
-
-      {/* Support Legs */}
-      {[-0.7, 0.7].map((x) =>
-        [-0.7, 0.7].map((z) => (
-          <mesh key={`${x}-${z}`} position={[x, 0.4, z]}>
-            <cylinderGeometry args={[0.05, 0.05, 1.2, 8]} />
-            <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
-          </mesh>
-        ))
-      )}
-
-      <Html position={[0, 4.6, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.95)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#34D399', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #05966977', textAlign: 'center' }}>
-          <div>Algal Biomass & Bio-Lipids</div>
-          <div style={{ fontSize: 8, color: '#A7F3D0' }}>Protein & SAF Biofuel Feedstock</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function ConnectivePipelines() {
-  const points = useMemo(
-    () => [
-      new THREE.Vector3(-5, 0.2, 0),
-      new THREE.Vector3(-3.8, 0.2, 0),
-      new THREE.Vector3(-1.8, 0.2, 0),
-    ],
-    []
-  );
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(points), [points]);
-  const tubeGeom = useMemo(() => new THREE.TubeGeometry(curve, 16, 0.08, 8, false), [curve]);
-
-  const points2 = useMemo(
-    () => [
-      new THREE.Vector3(0, 3.5, 0),
-      new THREE.Vector3(1.2, 3.5, 0),
-      new THREE.Vector3(1.2, 2.4, 0),
-      new THREE.Vector3(2.2, 2.4, 0),
-    ],
-    []
-  );
-  const curve2 = useMemo(() => new THREE.CatmullRomCurve3(points2), [points2]);
-  const tubeGeom2 = useMemo(() => new THREE.TubeGeometry(curve2, 16, 0.08, 8, false), [curve2]);
-
-  const points3 = useMemo(
-    () => [
-      new THREE.Vector3(2.8, 1.4, 0),
-      new THREE.Vector3(4, 1.4, 0),
-      new THREE.Vector3(4, 2.2, 0),
-      new THREE.Vector3(5.2, 2.2, 0),
-    ],
-    []
-  );
-  const curve3 = useMemo(() => new THREE.CatmullRomCurve3(points3), [points3]);
-  const tubeGeom3 = useMemo(() => new THREE.TubeGeometry(curve3, 16, 0.08, 8, false), [curve3]);
+  const accent = emergencyStop ? '#C95252' : '#43D18B';
+  const ph = values.culture_ph ?? 7.6;
+  const temp = values.culture_temp ?? 25;
+  const density = values.biomass_density ?? 1.6;
 
   return (
     <group>
-      {/* CO2 Gas Inflow Line */}
-      <mesh geometry={tubeGeom}>
-        <meshStandardMaterial color="#00FF50" metalness={0.8} roughness={0.2} />
-      </mesh>
-      {/* Algae Culture Broth Line */}
-      <mesh geometry={tubeGeom2}>
-        <meshStandardMaterial color="#22C55E" metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* Concentrated Biomass Line */}
-      <mesh geometry={tubeGeom3}>
-        <meshStandardMaterial color="#059669" metalness={0.7} roughness={0.3} />
-      </mesh>
-    </group>
-  );
-}
+      <IndustrialFloor accentColor={accent} label="Microalgae Biomass · MB-500" width={22} depth={12} />
 
-function Floor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
-      <planeGeometry args={[22, 16]} />
-      <meshStandardMaterial color="#080D10" metalness={0.15} roughness={0.85} />
-    </mesh>
+      <PipeRack position={[0, 0, -4.3]} length={15} depth={0.9} height={3.4} bays={5} />
+
+      {/* 1 · CO₂ sparging / feed buffer */}
+      <PressureVessel
+        position={[-6.4, 0, -0.6]}
+        radius={0.9}
+        height={2.3}
+        color="#3A464E"
+        accentColor={accent}
+        label="V-501"
+        sublabel={co2_ppm !== null ? `CO₂ sparger feed · ${co2_ppm} ppm` : 'CO₂ sparger feed'}
+        active={active}
+        selected={selectedEquipment === 'co2_source'}
+        onClick={() => selectEquipment('co2_source')}
+        level={0.6}
+      />
+      <HazardStripe position={[-6.4, 0.02, 1.2]} length={2.2} width={0.32} segments={6} />
+
+      {/* 2 · Culture circulation pump skid */}
+      <Foundation position={[-4.0, 0, 0.9]} width={2.3} depth={1.5} height={0.16} />
+      <CentrifugalPump
+        position={[-4.0, 0.16, 0.9]}
+        active={active}
+        emergency={emergencyStop}
+        label="P-501"
+        name="Culture circulation pump"
+        onClick={() => selectEquipment('pump')}
+      />
+      <ControlValve
+        position={[-5.2, 1.7, 0.1]}
+        isOpen={active}
+        actuator="pneumatic"
+        label="FV-501"
+        onClick={() => selectEquipment('valve_1')}
+      />
+
+      {/* 3 · Vertical tubular photobioreactor bank */}
+      <Foundation position={[0.7, 0, 0.0]} width={5.6} depth={2.0} height={0.18} />
+      <PhotobioreactorArray
+        position={[0.7, 0.18, 0.0]}
+        active={active}
+        label="PBR-501"
+        name="Tubular photobioreactor bank"
+        selected={selectedEquipment === 'reactor'}
+        onClick={() => selectEquipment('reactor')}
+        accentColor={accent}
+        tubes={9}
+      />
+      <Platform position={[0.7, 0, -2.3]} width={3.4} depth={1.3} height={2.4} />
+
+      {/* 4 · Harvest dewatering centrifuge */}
+      <Foundation position={[4.9, 0, 0.6]} width={2.6} depth={1.7} height={0.16} />
+      <Centrifuge
+        position={[4.9, 0.16, 0.6]}
+        active={active}
+        label="CF-501"
+        name="Biomass dewatering centrifuge"
+        selected={selectedEquipment === 'collector'}
+        onClick={() => selectEquipment('collector')}
+        accentColor={accent}
+      />
+
+      {/* 5 · Harvested biomass / extract storage */}
+      <IndustrialSilo
+        position={[7.2, 0, -1.5]}
+        radius={0.9}
+        height={2.1}
+        color="#354047"
+        accentColor={accent}
+        label="S-501"
+        sublabel="Biomass / extract storage"
+        active={active}
+        selected={selectedEquipment === 'collector'}
+        onClick={() => selectEquipment('collector')}
+        level={0.54}
+      />
+      <Platform position={[7.2, 0, 1.7]} width={2.2} depth={1.3} height={1.6} />
+
+      {/* Nutrient / CO₂ recovery buffer */}
+      <StorageSphere
+        position={[-6.2, 0, 2.6]}
+        radius={0.8}
+        active={active}
+        label="V-502"
+        name="CO₂ recovery buffer"
+        accentColor="#6FC0E8"
+        onClick={() => selectEquipment('gas_pipeline')}
+      />
+
+      {/* Local control and live process board */}
+      <ControlCabinet position={[3.6, 0, 3.0]} label="MB-500 LOCAL" active={active} alarm={emergencyStop} />
+      <HmiScreen
+        position={[2.55, 1.05, 3.01]}
+        width={0.62}
+        height={0.4}
+        values={[ph / 10, temp / 45, density / 3, (values.dissolved_o2 ?? 12) / 30]}
+        accent={accent}
+      />
+
+      <InstrumentPanel
+        position={[0.0, 0, 4.9]}
+        title={benchmark.title}
+        code={benchmark.tag}
+        instruments={benchmark.instruments}
+        values={values}
+        accent={accent}
+        emergency={emergencyStop}
+      />
+
+      {/* CO₂ feed to sparger */}
+      <IndustrialPipe
+        points={[
+          [-5.55, 1.2, -0.6],
+          [-5.3, 1.7, 0.0],
+          [-5.2, 1.75, 0.2],
+        ]}
+        radius={0.07}
+        color="#64717A"
+        flowColor="#43D18B"
+        active={active}
+        speed={speed}
+      />
+      {/* Sparger to circulation pump */}
+      <IndustrialPipe
+        points={[
+          [-5.5, 0.8, -0.5],
+          [-4.8, 0.7, 0.2],
+          [-4.3, 0.8, 0.85],
+        ]}
+        radius={0.1}
+        color="#55636E"
+        flowColor="#5CB896"
+        active={active}
+        speed={speed}
+      />
+      {/* Pump to photobioreactor header */}
+      <IndustrialPipe
+        points={[
+          [-3.1, 0.95, 0.9],
+          [-2.2, 1.3, 0.7],
+          [-1.3, 1.6, 0.35],
+          [-0.6, 1.7, 0.15],
+        ]}
+        radius={0.09}
+        color="#83909A"
+        flowColor="#2E8C58"
+        active={active}
+        speed={speed}
+      />
+      {/* PBR harvest to centrifuge */}
+      <IndustrialPipe
+        points={[
+          [3.0, 1.5, 0.1],
+          [3.8, 1.4, 0.3],
+          [4.3, 1.2, 0.55],
+        ]}
+        radius={0.085}
+        color="#7E8A93"
+        flowColor="#8ED9A6"
+        active={active}
+        speed={speed}
+      />
+      {/* Centrifuge cake to storage */}
+      <IndustrialPipe
+        points={[
+          [5.5, 1.1, 0.5],
+          [6.2, 1.4, -0.3],
+          [6.7, 1.9, -1.15],
+        ]}
+        radius={0.075}
+        color="#8B979F"
+        flowColor="#D9A521"
+        active={active}
+        speed={speed}
+      />
+      {/* Nutrient dosing header */}
+      <IndustrialPipe
+        points={[
+          [-6.1, 2.4, 2.5],
+          [-4.0, 2.7, 1.6],
+          [-1.5, 2.9, 0.6],
+          [0.6, 3.0, 0.0],
+        ]}
+        radius={0.05}
+        color="#3D6A86"
+        flowColor="#6FC0E8"
+        active={active}
+        speed={speed}
+        supports={false}
+      />
+    </group>
   );
 }
 
 export default function MicroalgaeBiomassScene() {
-  const { selectEquipment } = useDigitalTwinStore();
-  const { emergencyStop } = useIoTStore();
-
   return (
     <Canvas
-      camera={{ position: [5.5, 5.5, 8.5], fov: 48 }}
       shadows
-      style={{ background: '#050A0E' }}
+      camera={{ position: [0.4, 6.2, 15.2], fov: 42 }}
+      dpr={[1, 1.6]}
+      gl={{ antialias: true }}
+      style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <ambientLight intensity={0.4} />
-      <directionalLight position={[9, 12, 6]} intensity={0.85} castShadow />
-      <directionalLight position={[-6, 6, -4]} intensity={0.4} color="#22C55E" />
-
-      {emergencyStop && (
-        <pointLight position={[0, 6, 0]} color="#EF4444" intensity={4} distance={20} />
-      )}
-
-      <OrbitControls
-        enableDamping
-        dampingFactor={0.05}
-        minDistance={3}
-        maxDistance={22}
-        maxPolarAngle={Math.PI / 2.1}
-      />
-
-      <Floor />
-      <ConnectivePipelines />
-      <LEDSpectrumGrowPanels onClick={() => selectEquipment('valve_1')} />
-      <TubularPhotobioreactorArray onClick={() => selectEquipment('reactor')} />
-      <CentrifugeSeparator onClick={() => selectEquipment('pump')} />
-      <AlgaeBiomassSilo onClick={() => selectEquipment('collector')} />
-
-      <Environment preset="forest" />
+      <IndustrialLighting accentColor="#43D18B" />
+      <PhotobioreactorPlant />
+      <OrbitControls enablePan enableZoom enableDamping target={[0, 1.6, 0]} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} />
     </Canvas>
   );
 }

@@ -600,6 +600,98 @@ const industries: Record<IndustryKey, IndustryDefinition> = {
       reactor_temp: '/iot/aluminum/reactor_temp',
     },
   },
+  thermoelectric: {
+    key: 'thermoelectric',
+    name: 'ThermOElectric Energy Harvesting',
+    shortName: 'Thermoelectric',
+    description:
+      'Generate electricity from waste heat using thermoelectric couples (Seebeck effect) with thermal mass heat sources and cooling sinks.',
+    icon: 'Zap',
+    accentColor: 'var(--color-industry-thermoelectric)',
+    accentColorDim: 'var(--color-industry-thermoelectric-dim)',
+    wasteStreams: [
+      {
+        id: 'waste_heat',
+        name: 'Waste Heat',
+        description: 'Low-grade thermal energy from industrial processes or engines',
+        unit: 'kW',
+        typicalComposition: ['Heat 80-95%'],
+        hazardLevel: 'low',
+      },
+    ],
+    valuableProducts: [
+      {
+        id: 'electricity',
+        name: 'Electrical Power',
+        description: 'DC power generated from Seebeck effect across temperature differential',
+        unit: 'W',
+        baseValuePerUnit: 1,
+        applications: ['Sensor networks', 'Low-power electronics', 'Grid supplemental power'],
+      },
+    ],
+    conversionProcesses: [
+      {
+        id: 'thermoelectric_conversion',
+        name: 'Thermoelectric Conversion',
+        description: 'Generate DC power from waste heat differential across TE couples',
+        inputWaste: 'Waste Heat',
+        outputProduct: 'Electrical Power',
+        stages: [
+          {
+            id: 'heat_source',
+            name: 'Hot Side Thermal Source',
+            description: 'Maintain high temperature on p-type thermoelectric couples',
+            equipmentRequired: ['Thermal mass heat source', 'Insulated enclosure'],
+          },
+          {
+            id: 'heat_sink',
+            name: 'Cold Side Thermal Sink',
+            description: 'Maintain low temperature on n-type thermoelectric couples',
+            equipmentRequired: ['Thermal cooling sink', 'Heat dissipation fins'],
+          },
+          {
+            id: 'power_conditioning',
+            name: 'Power Conditioning & Regulation',
+            description: 'DC-DC conversion and voltage regulation from TE output',
+            equipmentRequired: ['DC-DC converter', 'Voltage regulator', 'Capacitor bank'],
+          },
+        ],
+        typicalEfficiency: 5,
+        typicalThroughput: '10-100 W per module',
+      },
+    ],
+    kpis: [
+      { id: 'temperature_differential', label: 'Temperature Differential', unit: '°C', icon: 'Thermometer', source: 'iot' },
+      { id: 'voltage_output', label: 'Voltage Output', unit: 'V', icon: 'Voltage', source: 'iot' },
+      { id: 'current_output', label: 'Current Output', unit: 'A', icon: 'Current', source: 'iot' },
+      { id: 'power_output', label: 'Power Output', unit: 'W', icon: 'Power', source: 'iot' },
+      { id: 'efficiency', label: 'Conversion Efficiency', unit: '%', icon: 'Percent', source: 'calculated' },
+    ],
+    equipment: [
+      { id: 'heat_source', name: 'Thermal Heat Source', type: 'vessel', description: 'Insulated thermal mass at high temperature', position: [-5, 0, 0] },
+      { id: 'heat_sink', name: 'Thermal Cooling Sink', type: 'vessel', description: 'Heat sink at low temperature', position: [5, 0, 0] },
+      { id: 'thermoelectric_module', name: 'TE Couple Array', type: 'module', description: 'p-n junction thermoelectric module array', position: [0, 0.5, 0] },
+      { id: 'power_conditioner', name: 'DC Power Conditioner', type: 'conditioner', description: 'DC-DC conversion and voltage regulation', position: [0, 1.5, 0] },
+    ],
+    iotPaths: {
+      temperature_hot: '/iot/thermoelectric/temperature_hot',
+      temperature_cold: '/iot/thermoelectric/temperature_cold',
+      voltage_output: '/iot/thermoelectric/voltage_output',
+      current_output: '/iot/thermoelectric/current_output',
+    },
+    standards: [
+      {
+        id: 'iso_50001',
+        name: 'ISO 50001 Energy Management',
+        authority: 'ISO',
+        jurisdiction: 'International',
+        description: 'Framework for industrial energy recovery and waste-heat harvesting efficiency.',
+        sourceUrl: 'https://www.iso.org/iso-50001-energy-management.html',
+        effectiveDate: '2018-08-21',
+        lastVerified: '2024-03-01',
+      },
+    ],
+  },
 };
 
 /**

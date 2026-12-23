@@ -19,6 +19,12 @@ interface DigitalTwinState {
   wasteQuantity: number;
   productQuantity: number;
   conversionProgress: number; // 0-100
+  temperatureC: number;
+  pressureBar: number;
+  flowRateLpm: number;
+  /** Live benchmark readings for the active process, keyed by instrument id. */
+  telemetry: Record<string, number>;
+  telemetryUpdatedAt: number | null;
 
   // Actions
   start: () => void;
@@ -32,6 +38,7 @@ interface DigitalTwinState {
   setWasteQuantity: (qty: number) => void;
   setProductQuantity: (qty: number) => void;
   setConversionProgress: (progress: number) => void;
+  setTelemetry: (telemetry: Record<string, number>) => void;
 }
 
 export const useDigitalTwinStore = create<DigitalTwinState>((set) => ({
@@ -44,6 +51,11 @@ export const useDigitalTwinStore = create<DigitalTwinState>((set) => ({
   wasteQuantity: 0,
   productQuantity: 0,
   conversionProgress: 0,
+  temperatureC: 24.5,
+  pressureBar: 1.0,
+  flowRateLpm: 0,
+  telemetry: {},
+  telemetryUpdatedAt: null,
 
   start: () =>
     set({ isRunning: true, isPaused: false, processState: 'running' }),
@@ -77,4 +89,6 @@ export const useDigitalTwinStore = create<DigitalTwinState>((set) => ({
   setProductQuantity: (qty) => set({ productQuantity: qty }),
 
   setConversionProgress: (progress) => set({ conversionProgress: progress }),
+
+  setTelemetry: (telemetry) => set({ telemetry, telemetryUpdatedAt: Date.now() }),
 }));

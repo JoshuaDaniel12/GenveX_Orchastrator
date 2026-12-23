@@ -63,6 +63,94 @@ export function subscribeToConnectionStatus(
 }
 
 /**
+ * Subscribe to /heat_to_energy for the Energy / Thermal Command Center.
+ * Fields: temperature, tec_voltage, current_ma, power_mw, status, led_on, last_updated
+ */
+export function subscribeToHeatToEnergy(
+  callback: (data: {
+    temperature: number;
+    tec_voltage: number;
+    current_ma: number;
+    power_mw: number;
+    status: string;
+    led_on: boolean;
+    last_updated: number | null;
+    error?: string;
+  }) => void
+): Unsubscribe {
+  const db = getFirebaseDatabase();
+  const energyRef = ref(db, 'heat_to_energy');
+
+  const toFinite = (val: unknown, fallback = 0): number => {
+    if (val === undefined || val === null || val === '' || typeof val === 'boolean') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  return onValue(
+    energyRef,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        callback({
+          temperature: 0,
+          tec_voltage: 0,
+          current_ma: 0,
+          power_mw: 0,
+          status: 'IDLE',
+          led_on: false,
+          last_updated: null,
+        });
+        return;
+      }
+
+      const data = snapshot.val();
+      if (!data || typeof data !== 'object') {
+        callback({
+          temperature: 0,
+          tec_voltage: 0,
+          current_ma: 0,
+          power_mw: 0,
+          status: 'IDLE',
+          led_on: false,
+          last_updated: null,
+        });
+        return;
+      }
+
+      const rawLed = data.led_on;
+      const led_on = rawLed === true || rawLed === 'true' || rawLed === 1 || rawLed === '1';
+      const rawStatus = data.status !== undefined && data.status !== null && String(data.status).trim() !== ''
+        ? String(data.status).toUpperCase()
+        : (led_on ? 'GENERATING' : 'IDLE');
+      const lastUpdatedNum = toFinite(data.last_updated, 0);
+
+      callback({
+        temperature: toFinite(data?.temperature ?? data?.temp ?? data?.temperature_c, 0),
+        tec_voltage: toFinite(data?.tec_voltage ?? data?.tecVoltage ?? data?.voltage_v ?? data?.voltage, 0),
+        current_ma: toFinite(data.current_ma, 0),
+        power_mw: toFinite(data?.power_mw ?? data?.power, 0),
+        status: rawStatus,
+        led_on,
+        last_updated: lastUpdatedNum > 0 ? lastUpdatedNum : null,
+      });
+    },
+    (error) => {
+      console.error('Firebase /heat_to_energy subscription error:', error);
+      callback({
+        temperature: 0,
+        tec_voltage: 0,
+        current_ma: 0,
+        power_mw: 0,
+        status: 'IDLE',
+        led_on: false,
+        last_updated: null,
+        error: error.message || 'Firebase subscription error',
+      });
+    }
+  );
+}
+
+/**
  * Subscribe to the legacy IoT data structure (ESP32 compatible).
  * Paths: /iot/co2_ppm, /iot/approval, /iot/pump, /iot/emergencyStop, /iot/status
  */
@@ -156,6 +244,39 @@ export function subscribeToIoT(
       });
     }
   );
+}
+
+function toNumericSensorMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value === null || value === undefined || value === '') continue;
+    if (typeof value === 'object') {
+      // Accept nested { value, unit, timestamp } sensor envelopes.
+      const nested = (value as { value?: unknown }).value;
+      const num = Number(nested);
+      if (Number.isFinite(num)) out[key] = num;
+      continue;
+    }
+    const num = Number(value);
+    if (Number.isFinite(num)) out[key] = num;
+    else if (value === true) out[key] = 1;
+    else if (value === false) out[key] = 0;
+  }
+  return out;
+}
+
+/**
+ * Subscribe to a per-industry IoT sensor branch such as /iot/steel.
+ * Returns only numeric readings so scenes can bind gauges directly.
+ */
+export function subscribeToIndustrySensors(
+  industry: string,
+  callback: (data: Record<string, number>) => void
+): Unsubscribe {
+  return subscribeTo<Record<string, unknown>>(`iot/${industry}`, (data) => {
+    callback(toNumericSensorMap(data));
+  });
 }
 
 /**

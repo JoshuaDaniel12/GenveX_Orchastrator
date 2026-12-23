@@ -86,24 +86,15 @@ export default function Sidebar() {
       <div className="sidebar__brand">
         <div
           style={{
-            width: 28,
-            height: 28,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            background: 'var(--color-accent-primary)',
-            color: '#fff',
-            borderRadius: 'var(--radius-sm)',
+            justifyContent: 'flex-start',
+            overflow: 'hidden',
             flexShrink: 0,
           }}
         >
-          <Logo size={18} />
+          <Logo size={sidebarCollapsed ? 18 : 26} />
         </div>
-        {!sidebarCollapsed && (
-          <span style={{ fontWeight: 700, fontSize: 'var(--text-lg)', letterSpacing: '-0.01em' }}>
-            ValorTwin
-          </span>
-        )}
       </div>
 
       {/* Industry indicator */}

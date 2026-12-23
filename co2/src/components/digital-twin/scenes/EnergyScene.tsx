@@ -1,288 +1,244 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Html } from '@react-three/drei';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { useIoTStore } from '@/stores/iotStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
+import {
+  AgitatedReactor,
+  Autoclave,
+  CentrifugalPump,
+  ControlCabinet,
+  ControlValve,
+  ConveyorSystem,
+  Foundation,
+  HazardStripe,
+  IndustrialFloor,
+  IndustrialLighting,
+  IndustrialPipe,
+  IndustrialSilo,
+  InstrumentPanel,
+  PalletStack,
+  PipeRack,
+  Platform,
+} from '../IndustrialParts';
 
-/* ============================================================
-   ENERGY / THERMAL — FLY ASH VALORIZATION FACILITY
-   
-   Unique scene: Thermal plant silhouette, ash silo, conveyors,
-   mixing tank, and switchable output (concrete/bricks/stabilizer).
-   Completely different from CO₂ reactor and Steel crusher plant.
-   ============================================================ */
+function EnergyAshPlant() {
+  const { emergencyStop } = useIoTStore();
+  const { speed, outputScenario, selectedEquipment, selectEquipment } = useDigitalTwinStore();
+  const { benchmark, values, active } = useIndustrialTelemetry('ash_valorization');
+  if (!benchmark) return null;
 
-function ThermalPlant() {
+  const accent = emergencyStop ? '#C95252' : '#C99A3B';
+  const product =
+    outputScenario === 'bricks'
+      ? 'Geopolymer bricks'
+      : outputScenario === 'stabilizer'
+        ? 'Soil stabilizer'
+        : 'Low-carbon concrete';
+
   return (
-    <group position={[-8, 0, 0]}>
-      {/* Cooling tower silhouette */}
-      <mesh position={[0, 2.5, -1.5]}>
-        <cylinderGeometry args={[1.2, 1.5, 5, 16]} />
-        <meshStandardMaterial color="#292524" metalness={0.4} roughness={0.6} />
-      </mesh>
-      {/* Stack */}
-      <mesh position={[1, 2, 0.5]}>
-        <cylinderGeometry args={[0.2, 0.25, 4.5, 8]} />
-        <meshStandardMaterial color="#44403C" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Building */}
-      <mesh position={[0, 1, 1]}>
-        <boxGeometry args={[3, 2, 2.5]} />
-        <meshStandardMaterial color="#1C1917" metalness={0.3} roughness={0.7} />
-      </mesh>
-      <Html position={[0, 5.5, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#EAB308', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Thermal Plant
-        </div>
-      </Html>
+    <group>
+      <IndustrialFloor accentColor={accent} label="Fly Ash Valorization · AV-700" width={22} depth={12} />
+
+      <PipeRack position={[0, 0, -4.3]} length={16} depth={1.0} height={3.6} bays={5} />
+
+      {/* 1 · ESP ash collection hopper */}
+      <IndustrialSilo
+        position={[-6.6, 0, -0.6]}
+        radius={1.05}
+        height={2.4}
+        color="#42484C"
+        accentColor={accent}
+        label="ESP-701"
+        sublabel="ESP fly ash hopper"
+        active={active}
+        selected={selectedEquipment === 'thermal_plant' || selectedEquipment === 'esp_hopper'}
+        onClick={() => selectEquipment('esp_hopper')}
+        level={0.7}
+      />
+      <HazardStripe position={[-6.6, 0.02, 1.3]} length={2.4} width={0.34} segments={7} />
+
+      {/* 2 · Fly ash storage silo with aeration */}
+      <IndustrialSilo
+        position={[-3.7, 0, -0.4]}
+        radius={0.95}
+        height={2.6}
+        color="#4A4740"
+        accentColor={accent}
+        label="S-701"
+        sublabel="Conditioned ash silo"
+        active={active}
+        selected={selectedEquipment === 'ash_silo'}
+        onClick={() => selectEquipment('ash_silo')}
+        level={0.62}
+      />
+
+      {/* 3 · Batching conveyor into the mixer */}
+      <ConveyorSystem
+        position={[-1.05, 0, 0.25]}
+        length={3.4}
+        active={active}
+        speed={speed}
+        color="#B7A98D"
+        label="CV-701"
+        name="Ash batching conveyor"
+      />
+
+      {/* 4 · Geopolymer mixing reactor */}
+      <Foundation position={[1.85, 0, 0.15]} width={3.1} depth={3.0} height={0.22} />
+      <AgitatedReactor
+        position={[1.85, 0.22, 0.15]}
+        label="MX-701"
+        sublabel={`Geopolymer mixer · ${product}`}
+        active={active}
+        selected={selectedEquipment === 'mixer'}
+        speed={speed}
+        onClick={() => selectEquipment('mixer')}
+        radius={1.05}
+        height={2.4}
+        accentColor={accent}
+        jacketColor="#4A4A44"
+      />
+
+      {/* 5 · Binder / water dosing pump skid */}
+      <Foundation position={[-0.4, 0, 2.5]} width={2.3} depth={1.5} height={0.16} />
+      <CentrifugalPump
+        position={[-0.4, 0.16, 2.5]}
+        active={active}
+        emergency={emergencyStop}
+        label="P-701"
+        name="Binder dosing pump"
+        onClick={() => selectEquipment('mixer')}
+      />
+      <ControlValve
+        position={[0.9, 1.6, 2.2]}
+        isOpen={active}
+        actuator="electric"
+        label="FV-701"
+        onClick={() => selectEquipment('mixer')}
+      />
+
+      {/* 6 · Product forming / CO₂ curing chamber */}
+      <Foundation position={[5.0, 0, 0.2]} width={3.6} depth={2.6} height={0.16} />
+      <Autoclave
+        position={[5.0, 0.16, 0.2]}
+        active={active}
+        label="FM-701"
+        name="Curing / forming chamber"
+        selected={selectedEquipment === 'forming_unit'}
+        onClick={() => selectEquipment('forming_unit')}
+        accentColor={accent}
+        length={2.8}
+        radius={0.85}
+      />
+      <Platform position={[5.0, 0, -2.0]} width={2.6} depth={1.3} height={2.0} />
+
+      {/* 7 · Cured product pallets staged for dispatch */}
+      <PalletStack position={[7.2, 0, -1.9]} layers={4} color="#A6AFB5" active={active} label="CURED" />
+      <PalletStack position={[7.0, 0, 1.9]} layers={2} color="#8E979D" active={active} label="FORMED" />
+
+      {/* Field station + benchmark board */}
+      <ControlCabinet position={[2.6, 0, 3.1]} label="AV-700 LOCAL" active={active} alarm={emergencyStop} />
+
+      <InstrumentPanel
+        position={[0.4, 0, 4.9]}
+        title={benchmark.title}
+        code={benchmark.tag}
+        instruments={benchmark.instruments}
+        values={values}
+        accent={accent}
+        emergency={emergencyStop}
+      />
+
+      {/* ESP hopper to storage silo */}
+      <IndustrialPipe
+        points={[
+          [-5.7, 0.9, -0.55],
+          [-5.0, 1.4, -0.5],
+          [-4.6, 2.3, -0.4],
+        ]}
+        radius={0.11}
+        color="#83909A"
+        flowColor="#C99A3B"
+        active={active}
+        speed={speed}
+      />
+      {/* Silo discharge to batching conveyor */}
+      <IndustrialPipe
+        points={[
+          [-3.7, 2.4, -0.4],
+          [-3.5, 1.7, 0.0],
+          [-3.0, 1.35, 0.25],
+        ]}
+        radius={0.1}
+        color="#7E8A93"
+        flowColor="#B7A98D"
+        active={active}
+        speed={speed}
+      />
+      {/* Mixer to forming / curing chamber */}
+      <IndustrialPipe
+        points={[
+          [2.9, 2.2, 0.15],
+          [3.7, 1.7, 0.2],
+          [4.2, 1.35, 0.2],
+        ]}
+        radius={0.11}
+        color="#7E8A93"
+        flowColor="#8ED9A6"
+        active={active}
+        speed={speed}
+      />
+      {/* CO₂ / steam utility header to curing chamber */}
+      <IndustrialPipe
+        points={[
+          [-4.4, 3.4, -3.9],
+          [-1.0, 2.6, -2.2],
+          [3.0, 2.4, -1.0],
+          [4.7, 2.3, 0.0],
+        ]}
+        radius={0.075}
+        color="#A7B2BA"
+        flowColor="#8FA8B8"
+        active={active}
+        speed={speed}
+        insulated
+        supports={false}
+      />
+      {/* Binder dosing line */}
+      <IndustrialPipe
+        points={[
+          [-0.4, 0.95, 2.5],
+          [0.3, 1.55, 2.3],
+          [0.9, 1.6, 1.2],
+          [1.15, 1.8, 0.5],
+        ]}
+        radius={0.06}
+        color="#3D6A86"
+        flowColor="#5B8FB9"
+        active={active}
+        speed={speed}
+        supports={false}
+      />
     </group>
-  );
-}
-
-function ESPCollection({ onClick }: { onClick: () => void }) {
-  return (
-    <group position={[-4.5, 0, 0]} onClick={onClick}>
-      {/* ESP housing */}
-      <mesh position={[0, 1.5, 0]}>
-        <boxGeometry args={[1.8, 3, 1.5]} />
-        <meshStandardMaterial color="#374151" metalness={0.6} roughness={0.4} />
-      </mesh>
-      {/* Collection hoppers */}
-      {[-0.4, 0.4].map((z) => (
-        <mesh key={z} position={[0, -0.2, z]}>
-          <cylinderGeometry args={[0.1, 0.35, 0.6, 4]} />
-          <meshStandardMaterial color="#4B5563" metalness={0.5} roughness={0.4} />
-        </mesh>
-      ))}
-      {/* Electrode plates visible */}
-      {[-0.3, 0, 0.3].map((z) => (
-        <mesh key={z} position={[0, 1.5, z]}>
-          <boxGeometry args={[1.5, 2.5, 0.02]} />
-          <meshStandardMaterial color="#6B7280" metalness={0.8} roughness={0.2} transparent opacity={0.3} />
-        </mesh>
-      ))}
-      <Html position={[0, 3.5, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#EAB308', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          ESP Ash Collection
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function AshSilo({ onClick }: { onClick: () => void }) {
-  const { isRunning } = useDigitalTwinStore();
-  return (
-    <group position={[-2, 0, 0]} onClick={onClick}>
-      {/* Silo body */}
-      <mesh position={[0, 2.5, 0]}>
-        <cylinderGeometry args={[0.9, 0.9, 5, 16]} />
-        <meshStandardMaterial color="#4B5563" metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* Cone bottom */}
-      <mesh position={[0, -0.3, 0]}>
-        <cylinderGeometry args={[0.2, 0.9, 1, 16]} />
-        <meshStandardMaterial color="#374151" metalness={0.6} roughness={0.4} />
-      </mesh>
-      {/* Top cap */}
-      <mesh position={[0, 5.1, 0]}>
-        <coneGeometry args={[0.95, 0.6, 16]} />
-        <meshStandardMaterial color="#374151" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Level indicator */}
-      <mesh position={[0.95, 2.5, 0]}>
-        <boxGeometry args={[0.05, 4, 0.15]} />
-        <meshStandardMaterial color={isRunning ? '#EAB308' : '#374151'} metalness={0.3} roughness={0.5} />
-      </mesh>
-      <Html position={[0, 5.8, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#EAB308', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Ash Silo — 72%
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function MixingTank({ onClick }: { onClick: () => void }) {
-  const agitatorRef = useRef<THREE.Mesh>(null!);
-  const { isRunning, speed } = useDigitalTwinStore();
-
-  useFrame((_, delta) => {
-    if (agitatorRef.current && isRunning) {
-      agitatorRef.current.rotation.y += delta * 3 * speed;
-    }
-  });
-
-  return (
-    <group position={[1.5, 0, 0]} onClick={onClick}>
-      {/* Tank */}
-      <mesh position={[0, 1.2, 0]}>
-        <cylinderGeometry args={[1, 1.1, 2.4, 16]} />
-        <meshStandardMaterial color="#374151" metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* Agitator */}
-      <mesh ref={agitatorRef} position={[0, 1, 0]}>
-        <boxGeometry args={[1.4, 0.06, 0.15]} />
-        <meshStandardMaterial color="#9CA3AF" metalness={0.7} roughness={0.3} />
-      </mesh>
-      {/* Shaft */}
-      <mesh position={[0, 2.2, 0]}>
-        <cylinderGeometry args={[0.04, 0.04, 1.8, 6]} />
-        <meshStandardMaterial color="#6B7280" metalness={0.7} roughness={0.3} />
-      </mesh>
-      {/* Motor */}
-      <mesh position={[0, 3.2, 0]}>
-        <cylinderGeometry args={[0.2, 0.2, 0.4, 8]} />
-        <meshStandardMaterial color="#1F2937" metalness={0.6} roughness={0.4} />
-      </mesh>
-      <Html position={[0, 3.8, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#EAB308', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Mixing Tank
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function ConcreteOutput() {
-  return (
-    <group position={[5, 0, -2]}>
-      {/* Batching plant */}
-      <mesh position={[0, 1, 0]}>
-        <boxGeometry args={[1.5, 2, 1.5]} />
-        <meshStandardMaterial color="#4B5563" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Molds */}
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[(i - 1) * 0.5, 0.15, 1.2]}>
-          <boxGeometry args={[0.4, 0.3, 0.4]} />
-          <meshStandardMaterial color="#9CA3AF" metalness={0.2} roughness={0.7} />
-        </mesh>
-      ))}
-      <Html position={[0, 2.5, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#22C55E', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Low-Carbon Concrete
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function BrickOutput() {
-  return (
-    <group position={[5, 0, 0]}>
-      {/* Moulding machine */}
-      <mesh position={[0, 0.8, 0]}>
-        <boxGeometry args={[1.8, 1.6, 1.2]} />
-        <meshStandardMaterial color="#4B5563" metalness={0.6} roughness={0.4} />
-      </mesh>
-      {/* Brick stack */}
-      {[0, 1, 2].map((row) =>
-        [0, 1, 2].map((col) => (
-          <mesh key={`${row}-${col}`} position={[1.8 + col * 0.25, 0.1 + row * 0.12, (col - 1) * 0.15]}>
-            <boxGeometry args={[0.2, 0.1, 0.12]} />
-            <meshStandardMaterial color="#B45309" metalness={0.2} roughness={0.8} />
-          </mesh>
-        ))
-      )}
-      <Html position={[0, 2, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#F97316', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Geopolymer Bricks
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function StabilizerOutput() {
-  return (
-    <group position={[5, 0, 2]}>
-      {/* Blending hopper */}
-      <mesh position={[0, 1.2, 0]}>
-        <cylinderGeometry args={[0.3, 0.7, 1.5, 8]} />
-        <meshStandardMaterial color="#4B5563" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Bagging machine */}
-      <mesh position={[1.2, 0.5, 0]}>
-        <boxGeometry args={[0.8, 1, 0.6]} />
-        <meshStandardMaterial color="#374151" metalness={0.5} roughness={0.5} />
-      </mesh>
-      {/* Bags */}
-      {[0, 1].map((i) => (
-        <mesh key={i} position={[2 + i * 0.5, 0.25, 0]}>
-          <boxGeometry args={[0.35, 0.5, 0.25]} />
-          <meshStandardMaterial color="#A8A29E" metalness={0.1} roughness={0.9} />
-        </mesh>
-      ))}
-      <Html position={[0, 2.3, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#22C55E', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Soil Stabilizer
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function EnergyFloor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]}>
-      <planeGeometry args={[26, 16]} />
-      <meshStandardMaterial color="#1C1917" metalness={0.1} roughness={0.9} />
-    </mesh>
-  );
-}
-
-function TransferConveyor({ from, to }: { from: [number, number, number]; to: [number, number, number] }) {
-  const mid: [number, number, number] = [
-    (from[0] + to[0]) / 2,
-    (from[1] + to[1]) / 2,
-    (from[2] + to[2]) / 2,
-  ];
-  const len = Math.sqrt(
-    (to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2 + (to[2] - from[2]) ** 2
-  );
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
-
-  return (
-    <mesh position={mid} rotation={[0, 0, angle]}>
-      <boxGeometry args={[len, 0.06, 0.5]} />
-      <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.6} />
-    </mesh>
   );
 }
 
 export default function EnergyScene() {
-  const { selectEquipment, outputScenario } = useDigitalTwinStore();
-
   return (
     <Canvas
-      camera={{ position: [8, 8, 12], fov: 50 }}
       shadows
-      style={{ background: '#0A0D10' }}
+      camera={{ position: [0.5, 6.4, 15.4], fov: 42 }}
+      dpr={[1, 1.6]}
+      gl={{ antialias: true }}
+      style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <ambientLight intensity={0.25} />
-      <directionalLight position={[10, 12, 5]} intensity={0.7} castShadow />
-      <directionalLight position={[-8, 5, -3]} intensity={0.3} color="#EAB308" />
-
-      <OrbitControls enableDamping dampingFactor={0.05} minDistance={4} maxDistance={25} maxPolarAngle={Math.PI / 2.1} />
-
-      <EnergyFloor />
-      <ThermalPlant />
-      <ESPCollection onClick={() => selectEquipment('esp_hopper')} />
-      <TransferConveyor from={[-3.5, 0.5, 0]} to={[-2.8, 1, 0]} />
-      <AshSilo onClick={() => selectEquipment('ash_silo')} />
-      <TransferConveyor from={[-1, 0.5, 0]} to={[0.5, 0.8, 0]} />
-      <MixingTank onClick={() => selectEquipment('mixer')} />
-      <TransferConveyor from={[2.5, 0.5, 0]} to={[4, 0.5, 0]} />
-
-      {/* Output section changes based on selected scenario */}
-      {outputScenario === 'bricks' && <BrickOutput />}
-      {outputScenario === 'stabilizer' && <StabilizerOutput />}
-      {(outputScenario === 'concrete' || outputScenario === 'default') && <ConcreteOutput />}
-
-      <Environment preset="warehouse" />
+      <IndustrialLighting accentColor="#C99A3B" />
+      <EnergyAshPlant />
+      <OrbitControls enablePan enableZoom enableDamping target={[0, 1.6, 0]} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} />
     </Canvas>
   );
 }

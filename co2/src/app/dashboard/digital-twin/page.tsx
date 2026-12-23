@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { useIndustryStore } from '@/stores/industryStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
 import { useIoTStore } from '@/stores/iotStore';
-import { useAppStore } from '@/stores/appStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
 import {
   Play, Pause, RotateCcw, AlertOctagon,
   Gem, Flame, Zap, Building2, Sprout,
@@ -18,6 +18,7 @@ const SyntheticMethaneScene = dynamic(() => import('@/components/digital-twin/sc
 const EMethaneScene = dynamic(() => import('@/components/digital-twin/scenes/EMethaneScene'), { ssr: false });
 const CarbonCuredConcreteScene = dynamic(() => import('@/components/digital-twin/scenes/CarbonCuredConcreteScene'), { ssr: false });
 const MicroalgaeBiomassScene = dynamic(() => import('@/components/digital-twin/scenes/MicroalgaeBiomassScene'), { ssr: false });
+const ThermoElectricScene = dynamic(() => import('@/components/digital-twin/scenes/ThermoelectricScene'), { ssr: false });
 
 const SteelScene = dynamic(() => import('@/components/digital-twin/scenes/SteelScene'), { ssr: false });
 const EnergyScene = dynamic(() => import('@/components/digital-twin/scenes/EnergyScene'), { ssr: false });
@@ -58,6 +59,9 @@ export default function DigitalTwinPage() {
     return industryConfig.conversionProcesses[0];
   }, [industryConfig, isCO2, selectedCO2Process]);
 
+  // Live benchmark telemetry — the same engine powers the 3D gauges.
+  const telemetry = useIndustrialTelemetry(activeProcess?.id ?? '');
+
   // Select 3D Scene Component dynamically per subtab
   const SceneComponent = useMemo(() => {
     if (isCO2) {
@@ -83,6 +87,8 @@ export default function DigitalTwinPage() {
         return EnergyScene;
       case 'aluminum':
         return AluminumScene;
+      case 'thermoelectric':
+        return ThermoElectricScene;
       default:
         return null;
     }
@@ -207,25 +213,67 @@ export default function DigitalTwinPage() {
                       {approval ? 'GRANTED' : 'DENIED'}
                     </span>
                   </div>
-                  <div className={styles.sensorRow}>
-                    <span>Efficiency</span>
-                    <span className="font-mono text-xs" style={{ color: '#00FF50' }}>
-                      {activeProcess?.typicalEfficiency ?? 85}%
-                    </span>
-                  </div>
-                  <div className={styles.sensorRow}>
-                    <span>Output Target</span>
-                    <span className="text-xs" style={{ color: 'var(--color-text-secondary)', maxWidth: 100, textAlign: 'right' }}>
-                      {activeProcess?.outputProduct}
-                    </span>
-                  </div>
                 </>
               )}
               {!isCO2 && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-                  {isConnected ? 'Awaiting IoT data' : 'Device Offline'}
+                <div className={styles.sensorRow}>
+                  <span>Process Status</span>
+                  <span className={`status-badge ${isRunning && !emergencyStop ? 'status-badge--online' : 'status-badge--offline'}`}>
+                    {emergencyStop ? 'E-STOP' : isRunning ? 'RUNNING' : 'STANDBY'}
+                  </span>
                 </div>
               )}
+
+              {/* Live industrial benchmark readings shared with the 3D gauges */}
+              {telemetry.benchmark && (
+                <>
+                  <div className={styles.sensorRow} style={{ borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>
+                    <span>Benchmark</span>
+                    <span className="font-mono text-xs text-tertiary" style={{ textAlign: 'right', maxWidth: 150 }}>
+                      {telemetry.benchmark.capacity}
+                    </span>
+                  </div>
+                  {telemetry.benchmark.instruments.map((inst) => {
+                    const v = telemetry.values[inst.id];
+                    const level = telemetry.alarms[inst.id] ?? 'normal';
+                    const color =
+                      level === 'critical'
+                        ? '#FF6B61'
+                        : level === 'high'
+                          ? '#E5A83A'
+                          : level === 'low'
+                            ? '#5B9FD6'
+                            : inst.color;
+                    return (
+                      <div className={styles.sensorRow} key={inst.id}>
+                        <span>{inst.label}</span>
+                        <span className="font-mono text-xs" style={{ color }}>
+                          {v === undefined ? '—' : `${v.toFixed(inst.decimals ?? 1)} ${inst.unit}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {telemetry.anyAlarm && !emergencyStop && (
+                    <div className={styles.sensorRow}>
+                      <span className="status-badge status-badge--warning">OUT OF RANGE</span>
+                      <span className="text-xs text-tertiary">Check process</span>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className={styles.sensorRow}>
+                <span>Efficiency</span>
+                <span className="font-mono text-xs" style={{ color: '#00FF50' }}>
+                  {activeProcess?.typicalEfficiency ?? 85}%
+                </span>
+              </div>
+              <div className={styles.sensorRow}>
+                <span>Output Target</span>
+                <span className="text-xs" style={{ color: 'var(--color-text-secondary)', maxWidth: 100, textAlign: 'right' }}>
+                  {activeProcess?.outputProduct}
+                </span>
+              </div>
               {!isConnected && (
                 <div className={styles.sensorRow} style={{ marginTop: 8 }}>
                   <span className="status-dot status-dot--offline" />

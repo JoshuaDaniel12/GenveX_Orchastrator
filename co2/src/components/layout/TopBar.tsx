@@ -18,9 +18,9 @@ import {
 
 export default function TopBar() {
   const router = useRouter();
-  const { currency, setCurrency, sidebarCollapsed, demoMode, toggleDemoMode } = useAppStore();
+  const { currency, setCurrency, sidebarCollapsed } = useAppStore();
   const { profile, logout } = useAuthStore();
-  const { emergencyStop } = useIoTStore();
+  const { emergencyStop, isConnected } = useIoTStore();
   const { industryConfig } = useIndustryStore();
   const currencies = getSupportedCurrencies();
 
@@ -63,15 +63,13 @@ export default function TopBar() {
           </div>
         )}
 
-        {/* Demo mode toggle */}
-        <button
-          className={`btn btn--sm ${demoMode ? 'btn--danger' : 'btn--ghost'}`}
-          onClick={toggleDemoMode}
-          title={demoMode ? 'Switch to Production' : 'Enable Demo Mode'}
+        {/* Live Firebase status badge */}
+        <span
+          className={`status-badge ${isConnected ? 'status-badge--online' : 'status-badge--offline'}`}
           style={{ fontSize: 'var(--text-xs)' }}
         >
-          {demoMode ? 'DEMO' : 'Live'}
-        </button>
+          {isConnected ? 'LIVE' : 'OFFLINE'}
+        </span>
 
         {/* Currency selector */}
         <div style={{ position: 'relative' }}>

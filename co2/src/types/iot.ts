@@ -31,8 +31,21 @@ export interface IoTLegacyData {
   status: string;
 }
 
+export interface HeatToEnergyData {
+  temperature: number;
+  tec_voltage: number;
+  current_ma: number;
+  power_mw: number;
+  status: string;
+  led_on: boolean;
+  last_updated: number | null;
+}
+
 export interface IoTState extends IoTLegacyData {
   devices: Record<string, IoTDeviceData>;
+  wasteStreams: Record<string, Record<string, unknown>>;
+  conversions: Record<string, Record<string, unknown>>;
+  revenue: Record<string, Record<string, unknown>>;
   isConnected: boolean;
   lastUpdated: number | null;
   connectionError: string | null;

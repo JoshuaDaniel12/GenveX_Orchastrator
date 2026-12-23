@@ -1,362 +1,236 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Html } from '@react-three/drei';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { useIoTStore } from '@/stores/iotStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
+import {
+  AgitatedReactor,
+  Compressor,
+  ControlCabinet,
+  Foundation,
+  HeatExchanger,
+  IndustrialFloor,
+  IndustrialLighting,
+  IndustrialPipe,
+  InstrumentPanel,
+  PipeRack,
+  PressureVessel,
+  StorageSphere,
+} from '../IndustrialParts';
 
-/* ============================================================
-   SYNTHETIC METHANE — SABATIER CATALYTIC METHANATION REACTOR
-   Reaction: CO₂ + 4H₂ → CH₄ + 2H₂O + 165 kJ/mol (at 350-450°C)
-   Unique 3D scene: Dual gas mixer, multi-tubular fixed catalyst
-   bed, exothermic cooling jacket, steam condenser & twin Horton spheres.
-   ============================================================ */
+function SabatierPlant() {
+  const { co2_ppm, emergencyStop } = useIoTStore();
+  const { speed, selectedEquipment, selectEquipment } = useDigitalTwinStore();
+  const { benchmark, values, active } = useIndustrialTelemetry('synthetic_methane');
+  if (!benchmark) return null;
 
-function GasInflowMixer({ onClick }: { onClick: () => void }) {
-  const { co2_ppm, pump, emergencyStop } = useIoTStore();
-  const particleCount = 20;
-  const particlesRef = useRef<THREE.InstancedMesh>(null!);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-
-  const particles = useRef(
-    Array.from({ length: particleCount }, () => ({
-      t: Math.random(),
-      speed: 0.4 + Math.random() * 0.4,
-      isH2: Math.random() > 0.5,
-    }))
-  );
-
-  useFrame((_, delta) => {
-    if (!particlesRef.current) return;
-    const active = pump && !emergencyStop;
-
-    particles.current.forEach((p, i) => {
-      if (active) {
-        p.t = (p.t + delta * p.speed) % 1;
-      }
-      // Path from dual inlets to mixer
-      const x = p.isH2 ? -6 + p.t * 2 : -6 + p.t * 2;
-      const y = p.isH2 ? 2.2 - p.t * 0.7 : 0.8 + p.t * 0.7;
-      const z = p.isH2 ? 0.6 - p.t * 0.6 : -0.6 + p.t * 0.6;
-
-      dummy.position.set(x, y, z);
-      dummy.scale.setScalar(active ? 0.04 : 0);
-      dummy.updateMatrix();
-      particlesRef.current.setMatrixAt(i, dummy.matrix);
-    });
-    particlesRef.current.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <group position={[-5, 0, 0]} onClick={onClick}>
-      {/* CO2 Inflow Pipe */}
-      <mesh position={[-1, 0.8, -0.6]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.08, 0.08, 2, 12]} />
-        <meshStandardMaterial color="#00FF50" metalness={0.8} roughness={0.2} />
-      </mesh>
-      {/* H2 Inflow Pipe */}
-      <mesh position={[-1, 2.2, 0.6]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.08, 0.08, 2, 12]} />
-        <meshStandardMaterial color="#00E5FF" metalness={0.8} roughness={0.2} />
-      </mesh>
-
-      {/* High-Pressure Gas Mixer Chamber */}
-      <mesh position={[1, 1.5, 0]}>
-        <sphereGeometry args={[0.45, 24, 24]} />
-        <meshStandardMaterial color="#334155" metalness={0.9} roughness={0.15} />
-      </mesh>
-
-      {/* Gas flow particles */}
-      <instancedMesh ref={particlesRef} args={[undefined, undefined, particleCount]}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshStandardMaterial color="#00F0FF" emissive="#00F0FF" emissiveIntensity={0.8} />
-      </instancedMesh>
-
-      <Html position={[1, 2.3, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.92)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#00F0FF', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #00F0FF44' }}>
-          Stoichiometric Mixer (CO₂:4H₂)
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function CatalyticMethanationReactor({ onClick }: { onClick: () => void }) {
-  const { co2_ppm, pump, emergencyStop } = useIoTStore();
-  const heatGlowRef = useRef<THREE.PointLight>(null!);
-  const intensity = co2_ppm ? Math.min(co2_ppm / 1000, 1.5) : 0.6;
-
-  useFrame(({ clock }) => {
-    if (heatGlowRef.current) {
-      const active = pump && !emergencyStop;
-      heatGlowRef.current.intensity = active ? (1.5 + Math.sin(clock.elapsedTime * 4) * 0.4) * intensity : 0.1;
-    }
-  });
-
-  return (
-    <group position={[-1.8, 0, 0]} onClick={onClick}>
-      {/* Heavy Insulated Reactor Shell */}
-      <mesh position={[0, 2.2, 0]}>
-        <cylinderGeometry args={[0.85, 0.85, 3.2, 24]} />
-        <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
-      </mesh>
-      {/* Top Cap */}
-      <mesh position={[0, 3.8, 0]}>
-        <sphereGeometry args={[0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} />
-      </mesh>
-      {/* Bottom Funnel */}
-      <mesh position={[0, 0.6, 0]}>
-        <cylinderGeometry args={[0.85, 0.3, 0.8, 24]} />
-        <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} />
-      </mesh>
-
-      {/* Internal Catalyst Window */}
-      <mesh position={[0, 2.2, 0.75]}>
-        <boxGeometry args={[0.4, 1.6, 0.2]} />
-        <meshStandardMaterial color="#FF6B00" emissive="#FF4500" emissiveIntensity={pump && !emergencyStop ? 1.2 : 0.1} transparent opacity={0.85} />
-      </mesh>
-
-      {/* Catalyst Heat Glow */}
-      <pointLight ref={heatGlowRef} position={[0, 2.2, 0]} color="#FF5500" distance={6} />
-
-      {/* External Cooling Spiral Coil (Exothermic Heat Recovery) */}
-      <mesh position={[0, 2.2, 0]}>
-        <torusGeometry args={[0.95, 0.04, 12, 48]} />
-        <meshStandardMaterial color="#F59E0B" metalness={0.7} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, 2.6, 0]}>
-        <torusGeometry args={[0.95, 0.04, 12, 48]} />
-        <meshStandardMaterial color="#F59E0B" metalness={0.7} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, 1.8, 0]}>
-        <torusGeometry args={[0.95, 0.04, 12, 48]} />
-        <meshStandardMaterial color="#F59E0B" metalness={0.7} roughness={0.3} />
-      </mesh>
-
-      <Html position={[0, 4.4, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.92)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#FF7700', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #FF550055', textAlign: 'center' }}>
-          <div>Sabatier Reactor (400°C)</div>
-          <div style={{ fontSize: 8, color: '#94A3B8' }}>CO₂ + 4H₂ → CH₄ + 2H₂O</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function CondenserSeparator({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-  const dropletsRef = useRef<THREE.InstancedMesh>(null!);
-  const count = 15;
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-
-  const droplets = useRef(
-    Array.from({ length: count }, () => ({
-      y: Math.random() * 2,
-      speed: 0.8 + Math.random() * 0.8,
-    }))
-  );
-
-  useFrame((_, delta) => {
-    if (!dropletsRef.current) return;
-    const active = pump && !emergencyStop;
-
-    droplets.current.forEach((d, i) => {
-      if (active) {
-        d.y -= delta * d.speed;
-        if (d.y < 0) d.y = 2;
-      }
-      dummy.position.set(1.2, 0.4 + d.y * 0.8, 0);
-      dummy.scale.setScalar(active ? 0.035 : 0);
-      dummy.updateMatrix();
-      dropletsRef.current.setMatrixAt(i, dummy.matrix);
-    });
-    dropletsRef.current.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <group position={[1.2, 0, 0]} onClick={onClick}>
-      {/* Condenser Column */}
-      <mesh position={[0, 1.8, 0]}>
-        <cylinderGeometry args={[0.5, 0.5, 2.6, 20]} />
-        <meshStandardMaterial color="#0EA5E9" metalness={0.4} roughness={0.2} transparent opacity={0.5} />
-      </mesh>
-      {/* Water Discharge Sump */}
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.55, 0.4, 0.6, 20]} />
-        <meshStandardMaterial color="#1E293B" metalness={0.8} roughness={0.3} />
-      </mesh>
-
-      {/* Condensing water droplets */}
-      <instancedMesh ref={dropletsRef} args={[undefined, undefined, count]}>
-        <sphereGeometry args={[1, 6, 6]} />
-        <meshStandardMaterial color="#60A5FA" transparent opacity={0.7} />
-      </instancedMesh>
-
-      <Html position={[0, 3.4, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.92)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#38BDF8', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #0284C755' }}>
-          Steam Condenser & Water Trap
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function SyntheticMethaneSpheres({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-  const gasGlowRef = useRef<THREE.PointLight>(null!);
-
-  useFrame(({ clock }) => {
-    if (gasGlowRef.current) {
-      gasGlowRef.current.intensity = (pump && !emergencyStop ? 1.8 : 0.4) + Math.sin(clock.elapsedTime * 3) * 0.2;
-    }
-  });
-
-  return (
-    <group position={[4.5, 0, 0]} onClick={onClick}>
-      {/* Horton Sphere 1 */}
-      <group position={[0, 2, -1]}>
-        <mesh>
-          <sphereGeometry args={[1.3, 32, 32]} />
-          <meshStandardMaterial color="#0284C7" metalness={0.7} roughness={0.25} />
-        </mesh>
-        {/* Support Legs */}
-        {[-0.9, 0.9].map((x) =>
-          [-0.9, 0.9].map((z) => (
-            <mesh key={`${x}-${z}`} position={[x, -1, z]}>
-              <cylinderGeometry args={[0.06, 0.06, 2, 8]} />
-              <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
-            </mesh>
-          ))
-        )}
-      </group>
-
-      {/* Horton Sphere 2 */}
-      <group position={[0.8, 1.8, 1.4]}>
-        <mesh>
-          <sphereGeometry args={[1.1, 32, 32]} />
-          <meshStandardMaterial color="#0284C7" metalness={0.7} roughness={0.25} />
-        </mesh>
-        {/* Support Legs */}
-        {[-0.7, 0.7].map((x) =>
-          [-0.7, 0.7].map((z) => (
-            <mesh key={`${x}-${z}`} position={[x, -0.9, z]}>
-              <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
-              <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
-            </mesh>
-          ))
-        )}
-      </group>
-
-      <pointLight ref={gasGlowRef} position={[0, 2, 0]} color="#38BDF8" distance={7} />
-
-      <Html position={[0.4, 3.7, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.95)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#38BDF8', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #0284C777', textAlign: 'center' }}>
-          <div>Synthetic Methane (CH₄)</div>
-          <div style={{ fontSize: 8, color: '#4ADE80' }}>Purity: &gt;98.5% | Pressurized</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function ConnectivePipelines() {
-  const points = useMemo(
-    () => [
-      new THREE.Vector3(-4, 1.5, 0),
-      new THREE.Vector3(-2.8, 1.5, 0),
-      new THREE.Vector3(-2.8, 2.2, 0),
-      new THREE.Vector3(-1.8, 2.2, 0),
-    ],
-    []
-  );
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(points), [points]);
-  const tubeGeom = useMemo(() => new THREE.TubeGeometry(curve, 16, 0.08, 8, false), [curve]);
-
-  const points2 = useMemo(
-    () => [
-      new THREE.Vector3(-1, 2.2, 0),
-      new THREE.Vector3(0, 2.2, 0),
-      new THREE.Vector3(0, 1.8, 0),
-      new THREE.Vector3(1.2, 1.8, 0),
-    ],
-    []
-  );
-  const curve2 = useMemo(() => new THREE.CatmullRomCurve3(points2), [points2]);
-  const tubeGeom2 = useMemo(() => new THREE.TubeGeometry(curve2, 16, 0.08, 8, false), [curve2]);
-
-  const points3 = useMemo(
-    () => [
-      new THREE.Vector3(1.7, 2.4, 0),
-      new THREE.Vector3(3, 2.4, 0),
-      new THREE.Vector3(3.5, 2, -0.5),
-      new THREE.Vector3(4.5, 2, -1),
-    ],
-    []
-  );
-  const curve3 = useMemo(() => new THREE.CatmullRomCurve3(points3), [points3]);
-  const tubeGeom3 = useMemo(() => new THREE.TubeGeometry(curve3, 16, 0.08, 8, false), [curve3]);
+  const accent = emergencyStop ? '#C95252' : '#3B9E78';
 
   return (
     <group>
-      <mesh geometry={tubeGeom}>
-        <meshStandardMaterial color="#64748B" metalness={0.7} roughness={0.3} />
-      </mesh>
-      <mesh geometry={tubeGeom2}>
-        <meshStandardMaterial color="#64748B" metalness={0.7} roughness={0.3} />
-      </mesh>
-      <mesh geometry={tubeGeom3}>
-        <meshStandardMaterial color="#0284C7" metalness={0.8} roughness={0.2} />
-      </mesh>
-    </group>
-  );
-}
+      <IndustrialFloor accentColor={accent} label="Synthetic Methane · SM-200" width={22} depth={12} />
+      <PipeRack position={[0, 0, -4.3]} length={16} depth={1.0} height={3.7} bays={5} />
 
-function Floor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
-      <planeGeometry args={[22, 16]} />
-      <meshStandardMaterial color="#0B0F17" metalness={0.15} roughness={0.85} />
-    </mesh>
+      {/* CO₂ and H₂ battery-limit buffer vessels */}
+      <PressureVessel
+        position={[-6.4, 0, -1.5]}
+        radius={0.85}
+        height={2.5}
+        color="#46545D"
+        accentColor={accent}
+        label="V-201"
+        sublabel={co2_ppm !== null ? `CO₂ feed · ${co2_ppm} ppm` : 'CO₂ feed buffer'}
+        active={active}
+        selected={selectedEquipment === 'co2_source'}
+        onClick={() => selectEquipment('co2_source')}
+        level={0.62}
+      />
+      <PressureVessel
+        position={[-6.4, 0, 1.5]}
+        radius={0.78}
+        height={2.3}
+        color="#3C4F5E"
+        accentColor="#5B8FB9"
+        label="V-202"
+        sublabel="H₂ feed buffer"
+        active={active}
+        selected={selectedEquipment === 'gas_pipeline'}
+        onClick={() => selectEquipment('gas_pipeline')}
+        level={0.72}
+      />
+
+      {/* Feed compressor package */}
+      <Foundation position={[-3.4, 0, 0]} width={3.2} depth={1.8} height={0.18} />
+      <Compressor
+        position={[-3.4, 0.18, 0]}
+        active={active}
+        emergency={emergencyStop}
+        label="K-201"
+        name="Syngas compressor"
+        onClick={() => selectEquipment('pump')}
+      />
+
+      {/* Feed / effluent exchanger */}
+      <HeatExchanger
+        position={[-0.2, 0, -1.1]}
+        length={3.0}
+        radius={0.52}
+        active={active}
+        label="E-201"
+        name="Feed / effluent exchanger"
+        onClick={() => selectEquipment('gas_pipeline')}
+      />
+
+      {/* Sabatier methanation reactor */}
+      <Foundation position={[2.3, 0, 0.2]} width={3.0} depth={3.0} height={0.2} />
+      <AgitatedReactor
+        position={[2.3, 0.2, 0.2]}
+        label="R-201"
+        sublabel="Sabatier reactor"
+        active={active}
+        selected={selectedEquipment === 'reactor'}
+        speed={speed}
+        onClick={() => selectEquipment('reactor')}
+        radius={1.05}
+        height={2.5}
+        accentColor={accent}
+        jacketColor="#4A555B"
+      />
+
+      {/* Product condenser / knock-out */}
+      <HeatExchanger
+        position={[5.1, 0, -0.4]}
+        length={2.6}
+        radius={0.46}
+        active={active}
+        label="E-202"
+        name="Product condenser"
+        onClick={() => selectEquipment('collector')}
+      />
+
+      {/* CH₄ product storage sphere */}
+      <StorageSphere
+        position={[7.0, 0, -2.2]}
+        radius={1.05}
+        active={active}
+        label="V-203"
+        name="CH₄ product storage"
+        accentColor={accent}
+        onClick={() => selectEquipment('collector')}
+      />
+
+      <ControlCabinet position={[4.0, 0, 2.9]} label="SM-200 LOCAL" active={active} alarm={emergencyStop} />
+
+      <InstrumentPanel
+        position={[0, 0, 4.6]}
+        title={benchmark.title}
+        code={benchmark.tag}
+        instruments={benchmark.instruments}
+        values={values}
+        accent={accent}
+        emergency={emergencyStop}
+      />
+
+      {/* CO₂ feed */}
+      <IndustrialPipe
+        points={[
+          [-5.65, 1.1, -1.5],
+          [-4.7, 1.0, -0.9],
+          [-4.25, 1.0, -0.2],
+          [-3.9, 1.0, 0.0],
+        ]}
+        radius={0.09}
+        color="#64717A"
+        flowColor="#43D18B"
+        active={active}
+        speed={speed}
+      />
+      {/* H₂ feed */}
+      <IndustrialPipe
+        points={[
+          [-5.7, 1.0, 1.5],
+          [-4.9, 0.95, 1.0],
+          [-4.25, 0.95, 0.4],
+          [-3.9, 1.0, 0.15],
+        ]}
+        radius={0.085}
+        color="#7A8892"
+        flowColor="#5B8FB9"
+        active={active}
+        speed={speed}
+      />
+      {/* Compressor to feed/effluent exchanger */}
+      <IndustrialPipe
+        points={[
+          [-2.1, 1.15, 0.0],
+          [-1.2, 1.1, -0.45],
+          [-0.9, 1.15, -0.9],
+        ]}
+        radius={0.1}
+        color="#83909A"
+        flowColor="#8ED9A6"
+        active={active}
+        speed={speed}
+      />
+      {/* Reactor to condenser */}
+      <IndustrialPipe
+        points={[
+          [3.45, 2.1, 0.2],
+          [4.15, 1.6, -0.1],
+          [4.6, 1.3, -0.35],
+        ]}
+        radius={0.1}
+        color="#83909A"
+        flowColor="#D9A521"
+        active={active}
+        speed={speed}
+      />
+      {/* Condenser to storage */}
+      <IndustrialPipe
+        points={[
+          [6.0, 1.25, -0.6],
+          [6.6, 1.4, -1.4],
+          [6.9, 2.1, -2.05],
+        ]}
+        radius={0.08}
+        color="#8B979F"
+        flowColor="#43D18B"
+        active={active}
+        speed={speed}
+      />
+      {/* Steam / utility header */}
+      <IndustrialPipe
+        points={[
+          [-5.5, 3.5, -3.9],
+          [-2.5, 2.6, -1.5],
+          [0.2, 2.0, -1.2],
+        ]}
+        radius={0.065}
+        color="#C7CCD0"
+        flowColor="#D9954A"
+        active={active}
+        speed={speed}
+        insulated
+      />
+    </group>
   );
 }
 
 export default function SyntheticMethaneScene() {
-  const { selectEquipment } = useDigitalTwinStore();
-  const { emergencyStop } = useIoTStore();
-
   return (
     <Canvas
-      camera={{ position: [6, 6, 9], fov: 48 }}
       shadows
-      style={{ background: '#070A0E' }}
+      camera={{ position: [0.5, 6.4, 15.4], fov: 42 }}
+      dpr={[1, 1.6]}
+      gl={{ antialias: true }}
+      style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[10, 12, 6]} intensity={0.9} castShadow />
-      <directionalLight position={[-6, 6, -4]} intensity={0.4} color="#0284C7" />
-
-      {emergencyStop && (
-        <pointLight position={[0, 6, 0]} color="#EF4444" intensity={4} distance={20} />
-      )}
-
-      <OrbitControls
-        enableDamping
-        dampingFactor={0.05}
-        minDistance={3}
-        maxDistance={22}
-        maxPolarAngle={Math.PI / 2.1}
-      />
-
-      <Floor />
-      <GasInflowMixer onClick={() => selectEquipment('co2_source')} />
-      <ConnectivePipelines />
-      <CatalyticMethanationReactor onClick={() => selectEquipment('reactor')} />
-      <CondenserSeparator onClick={() => selectEquipment('valve_1')} />
-      <SyntheticMethaneSpheres onClick={() => selectEquipment('collector')} />
-
-      <Environment preset="city" />
+      <IndustrialLighting accentColor="#3B9E78" />
+      <SabatierPlant />
+      <OrbitControls enablePan enableZoom enableDamping target={[0, 1.6, 0]} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} />
     </Canvas>
   );
 }

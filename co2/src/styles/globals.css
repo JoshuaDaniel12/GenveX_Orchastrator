@@ -7,50 +7,51 @@
 
 /* ---- Google Fonts Import ---- */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
 
 /* ---- CSS Custom Properties ---- */
 :root {
-  /* Background Colors — Dark industrial palette */
-  --color-bg-primary: #0A0D10;
-  --color-bg-secondary: #0F1318;
-  --color-bg-tertiary: #151A21;
-  --color-bg-card: #131920;
-  --color-bg-elevated: #1A2029;
-  --color-bg-hover: #1E2530;
-  --color-bg-input: #0D1117;
-  --color-bg-overlay: rgba(0, 0, 0, 0.65);
+  /* Background Colors — Balanced Industrial Slate (neither pitch-black nor light) */
+  --color-bg-primary: #12161A;
+  --color-bg-secondary: #191F24;
+  --color-bg-tertiary: #222930;
+  --color-bg-card: #191F24;
+  --color-bg-elevated: #222930;
+  --color-bg-hover: #28313A;
+  --color-bg-input: #101418;
+  --color-bg-overlay: rgba(12, 15, 18, 0.78);
 
   /* Text Colors */
-  --color-text-primary: #E2E8F0;
-  --color-text-secondary: #8494A7;
-  --color-text-tertiary: #5A6A7E;
-  --color-text-inverse: #0A0D10;
-  --color-text-link: #5B9EF5;
+  --color-text-primary: #E6ECEF;
+  --color-text-secondary: #8E9BA6;
+  --color-text-tertiary: #64717C;
+  --color-text-inverse: #12161A;
+  --color-text-link: #5CB896;
 
   /* Border Colors */
-  --color-border: #1E2736;
-  --color-border-light: #253040;
-  --color-border-active: #3B82F6;
-  --color-border-error: #EF4444;
+  --color-border: #2E3740;
+  --color-border-light: #3A4550;
+  --color-border-active: #3B9E78;
+  --color-border-error: #C95252;
 
-  /* Accent Colors — Functional */
-  --color-accent-primary: #3B82F6;
-  --color-accent-primary-hover: #2563EB;
-  --color-accent-success: #22C55E;
-  --color-accent-warning: #EAB308;
-  --color-accent-error: #EF4444;
-  --color-accent-info: #06B6D4;
-  --color-accent-purple: #A855F7;
+  /* Accent Colors — Refined Industrial (No Neon) */
+  --color-accent-primary: #3B9E78;
+  --color-accent-primary-hover: #48B38A;
+  --color-accent-success: #3B9E78;
+  --color-accent-warning: #C99A3B;
+  --color-accent-error: #C95252;
+  --color-accent-info: #5B8FB9;
+  --color-accent-purple: #8A74B8;
 
   /* Industry-Specific Accent Colors */
-  --color-industry-co2: #22C55E;
-  --color-industry-co2-dim: rgba(34, 197, 94, 0.15);
-  --color-industry-steel: #94A3B8;
-  --color-industry-steel-dim: rgba(148, 163, 184, 0.15);
-  --color-industry-energy: #EAB308;
-  --color-industry-energy-dim: rgba(234, 179, 8, 0.15);
-  --color-industry-aluminum: #F97316;
-  --color-industry-aluminum-dim: rgba(249, 115, 22, 0.15);
+  --color-industry-co2: #3B9E78;
+  --color-industry-co2-dim: rgba(59, 158, 120, 0.14);
+  --color-industry-steel: #8E9BA6;
+  --color-industry-steel-dim: rgba(142, 155, 166, 0.14);
+  --color-industry-energy: #C99A3B;
+  --color-industry-energy-dim: rgba(201, 154, 59, 0.14);
+  --color-industry-aluminum: #C97A4B;
+  --color-industry-aluminum-dim: rgba(201, 122, 75, 0.14);
 
   /* Typography */
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -144,66 +145,64 @@
 
 
 /* ============================================================
-   RESET & BASE
+   RESET & BASE (layered so Tailwind utilities are never overridden)
    ============================================================ */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-html {
-  font-size: 16px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 
-body {
-  font-family: var(--font-body);
-  font-size: var(--text-md);
-  font-weight: var(--font-regular);
-  line-height: var(--leading-normal);
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-primary);
-  overflow-x: hidden;
-}
+  body {
+    font-family: var(--font-body);
+    font-size: var(--text-md);
+    font-weight: var(--font-regular);
+    line-height: var(--leading-normal);
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-primary);
+    overflow-x: hidden;
+  }
 
-a {
-  color: var(--color-text-link);
-  text-decoration: none;
-  transition: color var(--transition-fast);
-}
+  a {
+    color: inherit;
+    text-decoration: none;
+    transition: color var(--transition-fast);
+  }
 
-a:hover {
-  color: var(--color-accent-primary);
-}
+  img, svg {
+    display: block;
+    max-width: 100%;
+  }
 
-img, svg {
-  display: block;
-  max-width: 100%;
-}
+  button {
+    cursor: pointer;
+    font-family: inherit;
+    border: none;
+    background: none;
+    color: inherit;
+  }
 
-button {
-  cursor: pointer;
-  font-family: inherit;
-  border: none;
-  background: none;
-  color: inherit;
-}
+  input, textarea, select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
 
-input, textarea, select {
-  font-family: inherit;
-  font-size: inherit;
-  color: inherit;
-}
-
-table {
-  border-collapse: collapse;
-  width: 100%;
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
 }
 
 /* Scrollbar styling */
@@ -494,7 +493,8 @@ table {
 
 .btn--primary {
   background: var(--color-accent-primary);
-  color: #fff;
+  color: #FFFFFF;
+  font-weight: var(--font-semibold);
 }
 
 .btn--primary:hover {

@@ -6,23 +6,15 @@ import { useAuthStore } from '@/stores/authStore';
 import { useIndustryStore } from '@/stores/industryStore';
 import { getAllIndustries } from '@/data/industries';
 import { IndustryKey } from '@/types/industry';
-import {
-  Wind,
-  Anvil,
-  Flame,
-  Gem,
-  ArrowRight,
-  LogOut,
-} from 'lucide-react';
+import { ArrowRight, LogOut } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
-import FaultyTerminal from '@/components/ui/FaultyTerminal/FaultyTerminal';
 import styles from './industry-selection.module.css';
 
-const industryIcons: Record<string, React.ReactNode> = {
-  Wind: <Wind size={28} />,
-  Anvil: <Anvil size={28} />,
-  Flame: <Flame size={28} />,
-  Gem: <Gem size={28} />,
+const industrySymbols: Record<string, string> = {
+  co2: 'CO₂',
+  steel_iron: 'Fe',
+  energy_thermal: 'MW',
+  aluminum: 'Al',
 };
 
 export default function SelectIndustryPage() {
@@ -61,54 +53,17 @@ export default function SelectIndustryPage() {
   }
 
   return (
-    <div className={styles.page} style={{ position: 'relative', overflow: 'hidden' }}>
-      {/* Background FaultyTerminal Effect */}
-      <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          zIndex: 0,
-          pointerEvents: 'none',
-          opacity: 0.18,
-          overflow: 'hidden',
-        }}
-      >
-        <FaultyTerminal
-          scale={1.5}
-          gridMul={[2, 1]}
-          digitSize={1.2}
-          timeScale={0.6}
-          pause={false}
-          scanlineIntensity={0.5}
-          glitchAmount={0.7}
-          flickerAmount={0.5}
-          noiseAmp={0.6}
-          chromaticAberration={0.4}
-          dither={0}
-          curvature={0.1}
-          tint="#1edf06"
-          mouseReact={true}
-          mouseStrength={0.3}
-          pageLoadAnimation={false}
-          brightness={0.8}
-        />
-      </div>
+    <div className={styles.page}>
       {/* Header */}
-      <header className={styles.header}>
+      <header className={styles.header} style={{ position: 'relative', zIndex: 2 }}>
         <div className={styles.headerBrand}>
-          <div className={styles.headerIcon}>
-            <Logo size={20} />
-          </div>
-          <span className={styles.headerName}>ValorTwin</span>
+          <Logo size={26} />
         </div>
         <div className={styles.headerRight}>
           <span className={styles.headerUser}>
             {profile?.displayName || firebaseUser.email}
           </span>
-          <button className="btn btn--ghost btn--sm" onClick={handleLogout}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={handleLogout}>
             <LogOut size={14} />
             Sign Out
           </button>
@@ -116,7 +71,7 @@ export default function SelectIndustryPage() {
       </header>
 
       {/* Main Content */}
-      <main className={styles.main}>
+      <main className={styles.main} style={{ position: 'relative', zIndex: 2 }}>
         <div className={styles.intro}>
           <h1 className={styles.title}>Select Your Industry</h1>
           <p className={styles.subtitle}>
@@ -129,6 +84,7 @@ export default function SelectIndustryPage() {
           {industries.map((industry) => (
             <button
               key={industry.key}
+              type="button"
               className={styles.industryCard}
               onClick={() => handleSelectIndustry(industry.key)}
               style={{
@@ -137,8 +93,8 @@ export default function SelectIndustryPage() {
               } as React.CSSProperties}
             >
               <div className={styles.cardHeader}>
-                <div className={styles.cardIcon}>
-                  {industryIcons[industry.icon] || <Wind size={28} />}
+                <div className={styles.cardIcon} style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: 15 }}>
+                  {industrySymbols[industry.key] || 'IND'}
                 </div>
                 <div className={styles.cardBadge}>
                   {industry.wasteStreams.length} waste stream{industry.wasteStreams.length > 1 ? 's' : ''}

@@ -10,7 +10,6 @@ import { useIndustryStore } from '@/stores/industryStore';
 import { useIoTStore } from '@/stores/iotStore';
 import { useAppStore } from '@/stores/appStore';
 import { formatCurrency } from '@/data/currencies';
-import { generateDemoKPIs, generateDemoTrendData, generateDemoRevenueData, generateDemoConversionData } from '@/lib/demo/demoData';
 import {
   Gauge, ArrowDownToLine, Percent, Package, DollarSign,
   Recycle, Leaf, Cpu, TrendingUp, TrendingDown, Minus,
@@ -28,6 +27,7 @@ const iconMap: Record<string, React.ReactNode> = {
   Recycle: <Recycle size={14} />,
   Leaf: <Leaf size={14} />,
   Cpu: <Cpu size={14} />,
+  Activity: <Activity size={14} />,
 };
 
 function TrendIcon({ trend }: { trend: 'up' | 'down' | 'neutral' }) {
@@ -41,9 +41,10 @@ export default function DashboardOverview() {
   const { selectedIndustry, industryConfig } = useIndustryStore();
   const {
     co2_ppm, pump, approval, emergencyStop, status, isConnected,
-    history, toggleApproval, togglePump, toggleEmergencyStop, writeCO2Ppm
+    history, heatToEnergy, heatToEnergyHistory, wasteStreams, conversions, revenue,
+    toggleApproval, togglePump, toggleEmergencyStop, writeCO2Ppm
   } = useIoTStore();
-  const { currency, demoMode } = useAppStore();
+  const { currency } = useAppStore();
 
   const [customPpm, setCustomPpm] = useState<string>('');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -131,20 +132,50 @@ export default function DashboardOverview() {
     }
   };
 
-  const demoKPIs = useMemo(
-    () => (selectedIndustry && selectedIndustry !== 'co2' ? generateDemoKPIs(selectedIndustry) : null),
-    [selectedIndustry]
-  );
+  const wasteStreamRecords = useMemo(() => Object.values(wasteStreams || {}), [wasteStreams]);
+  const conversionRecords = useMemo(() => Object.values(conversions || {}), [conversions]);
+  const revenueRecords = useMemo(() => Object.values(revenue || {}), [revenue]);
 
-  const trendDataDemo = useMemo(() => generateDemoTrendData(), []);
-  const revenueData = useMemo(() => generateDemoRevenueData(), []);
-  const conversionData = useMemo(() => generateDemoConversionData(), []);
+  const firebaseRevenueData = useMemo(() => {
+    if (revenueRecords.length > 0) {
+      return revenueRecords.slice(-8).map((rec, idx) => ({
+        time: String(rec.month ?? rec.date ?? `#${idx + 1}`),
+        value: Number(rec.amount ?? rec.value ?? rec.total ?? 0) || 0,
+      }));
+    }
+    if (history.length > 0) {
+      return history.slice(-8).map((h) => ({
+        time: h.time,
+        value: Math.round((pump ? h.value * 0.05 * 45 : 0) * 100) / 100,
+      }));
+    }
+    return [];
+  }, [revenueRecords, history, pump]);
+
+  const firebaseConversionData = useMemo(() => {
+    if (conversionRecords.length > 0) {
+      return conversionRecords.slice(-7).map((rec, idx) => ({
+        time: String(rec.timestamp ?? rec.date ?? `#${idx + 1}`),
+        value: Number(rec.efficiency ?? rec.conversionRate ?? rec.rate ?? 0) || 0,
+      }));
+    }
+    if (history.length > 0) {
+      return history.slice(-7).map((h) => ({
+        time: h.time,
+        value: pump ? 85.5 : 0,
+      }));
+    }
+    return [];
+  }, [conversionRecords, history, pump]);
 
   if (!industryConfig) return null;
 
   const isCO2 = selectedIndustry === 'co2';
+  const isEnergy = selectedIndustry === 'energy_thermal';
   const hasLiveSensor = isCO2 && isConnected && co2_ppm !== null;
   const loadingText = !isConnected ? 'Connecting...' : 'Waiting for sensor...';
+  const energyGenerating = heatToEnergy.status === 'GENERATING' || heatToEnergy.led_on === true;
+  const energyStatusLabel = energyGenerating ? 'GENERATING' : 'IDLE';
 
   // Derived real-time metrics strictly from ESP32 state
   const liveConversionRate = pump ? 85.5 : 0;
@@ -153,19 +184,26 @@ export default function DashboardOverview() {
   const liveDiverted = pump && co2_ppm ? (co2_ppm * 0.12) : 0;
   const liveAvoided = pump && co2_ppm ? (co2_ppm * 0.1) : 0;
 
-  // Real-time chart data for CO2 (accumulated live readings) or demo for other industries
-  const liveChartData = useMemo(() => {
-    if (isCO2) {
-      if (history.length > 0) {
-        return history.map((h) => ({ time: h.time, value: h.value }));
-      }
-      if (co2_ppm !== null) {
-        return [{ time: 'Now', value: co2_ppm }];
-      }
-      return [];
-    }
-    return trendDataDemo;
-  }, [isCO2, history, co2_ppm, trendDataDemo]);
+  // Real-time chart data from Firebase /iot, /heat_to_energy, or /industrialData/{companyId}/wasteStreams
+  const liveChartData = isCO2
+    ? history.length > 0
+      ? history.map((h) => ({ time: h.time, value: h.value }))
+      : co2_ppm !== null
+      ? [{ time: 'Now', value: co2_ppm }]
+      : []
+    : isEnergy
+    ? heatToEnergyHistory.length > 0
+      ? heatToEnergyHistory.map((h) => ({ time: h.time, value: h.value }))
+      : isConnected
+      ? [{ time: 'Now', value: heatToEnergy.power_mw }]
+      : []
+    : wasteStreamRecords.slice(-24).map((rec, idx) => ({
+        time: String(rec.timestamp ?? rec.time ?? `#${idx + 1}`),
+        value: Number(rec.quantity ?? rec.value ?? 0) || 0,
+      }));
+
+  const revenueData = firebaseRevenueData;
+  const conversionData = firebaseConversionData;
 
   let kpiCards: Array<{
     label: string;
@@ -267,43 +305,104 @@ export default function DashboardOverview() {
         isEstimated: true,
       },
     ];
-  } else if (demoKPIs) {
+  } else if (isEnergy) {
+    kpiCards = [
+      {
+        label: 'Temperature',
+        value: `${Number(heatToEnergy.temperature ?? 0).toFixed(1)}`,
+        unit: '°C',
+        trend: energyGenerating ? ('up' as const) : ('neutral' as const),
+        trendValue: '',
+        icon: 'Gauge',
+        accent: industryConfig.accentColor,
+        isLive: isConnected,
+      },
+      {
+        label: 'TEC Voltage',
+        value: `${Number(heatToEnergy.tec_voltage ?? 0).toFixed(2)}`,
+        unit: 'V',
+        trend: energyGenerating ? ('up' as const) : ('neutral' as const),
+        trendValue: '',
+        icon: 'Cpu',
+        accent: 'var(--color-accent-info)',
+        isLive: isConnected,
+      },
+      {
+        label: 'Current',
+        value: `${(heatToEnergy.current_ma ?? 0).toFixed(1)}`,
+        unit: 'mA',
+        trend: energyGenerating ? ('up' as const) : ('neutral' as const),
+        trendValue: '',
+        icon: 'Activity',
+        accent: 'var(--color-accent-warning)',
+        isLive: isConnected,
+      },
+      {
+        label: 'Power Output',
+        value: `${(heatToEnergy.power_mw ?? 0).toFixed(1)}`,
+        unit: 'mW',
+        trend: energyGenerating ? ('up' as const) : ('neutral' as const),
+        trendValue: '',
+        icon: 'DollarSign',
+        accent: 'var(--color-accent-success)',
+        isLive: isConnected,
+      },
+      {
+        label: 'Process Status',
+        value: energyStatusLabel,
+        unit: '',
+        trend: energyGenerating ? ('up' as const) : ('neutral' as const),
+        trendValue: '',
+        icon: 'Gauge',
+        accent: energyGenerating ? 'var(--color-accent-success)' : 'var(--color-text-tertiary)',
+        isLive: isConnected,
+      },
+    ];
+  } else {
+    const totalWasteInput = wasteStreamRecords.reduce((sum, r) => sum + (Number(r.quantity ?? r.value ?? 0) || 0), 0);
+    const totalProductOut = conversionRecords.reduce((sum, r) => sum + (Number(r.outputQuantity ?? r.product ?? 0) || 0), 0);
+    const totalRev = revenueRecords.reduce((sum, r) => sum + (Number(r.amount ?? r.value ?? 0) || 0), 0);
+    const avgConvRate = conversionRecords.length > 0
+      ? conversionRecords.reduce((sum, r) => sum + (Number(r.efficiency ?? r.rate ?? 0) || 0), 0) / conversionRecords.length
+      : 0;
+
     kpiCards = [
       {
         label: 'Waste Input',
-        value: demoKPIs.wasteInput,
-        unit: demoKPIs.wasteInputUnit,
-        trend: 'up' as const,
-        trendValue: '+2.3%',
+        value: wasteStreamRecords.length > 0 ? totalWasteInput.toFixed(1) : '—',
+        unit: wasteStreamRecords.length > 0 ? 'tonnes' : '',
+        trend: 'neutral' as const,
+        trendValue: '',
         icon: 'Gauge',
         accent: industryConfig.accentColor,
+        isLive: isConnected && wasteStreamRecords.length > 0,
       },
       {
         label: 'Conversion Rate',
-        value: demoKPIs.conversionRate,
-        unit: '%',
-        trend: 'up' as const,
-        trendValue: '+1.1%',
+        value: conversionRecords.length > 0 ? avgConvRate.toFixed(1) : '—',
+        unit: conversionRecords.length > 0 ? '%' : '',
+        trend: 'neutral' as const,
+        trendValue: '',
         icon: 'Percent',
         accent: 'var(--color-accent-success)',
         isEstimated: true,
       },
       {
         label: 'Product Generated',
-        value: demoKPIs.productGenerated,
-        unit: demoKPIs.productUnit,
-        trend: 'up' as const,
-        trendValue: '+5.2%',
+        value: conversionRecords.length > 0 ? totalProductOut.toFixed(1) : '—',
+        unit: conversionRecords.length > 0 ? 'tonnes' : '',
+        trend: 'neutral' as const,
+        trendValue: '',
         icon: 'Package',
         accent: 'var(--color-accent-info)',
         isEstimated: true,
       },
       {
         label: 'Est. Revenue',
-        value: formatCurrency(demoKPIs.estimatedRevenue, currency),
+        value: revenueRecords.length > 0 ? formatCurrency(totalRev, currency) : '—',
         unit: '',
-        trend: 'up' as const,
-        trendValue: '+8.4%',
+        trend: 'neutral' as const,
+        trendValue: '',
         icon: 'DollarSign',
         accent: 'var(--color-accent-warning)',
         isEstimated: true,
@@ -319,14 +418,18 @@ export default function DashboardOverview() {
     info: '#06B6D4',
   };
 
+  const nonCo2ConvRate = conversionRecords.length > 0
+    ? conversionRecords.reduce((sum, r) => sum + (Number(r.efficiency ?? r.rate ?? 0) || 0), 0) / conversionRecords.length
+    : 0;
+
   const pieData = isCO2
     ? [
         { name: 'Converted', value: liveConversionRate || (hasLiveSensor ? 10 : 0) },
         { name: 'Remaining', value: 100 - (liveConversionRate || (hasLiveSensor ? 10 : 0)) },
       ]
     : [
-        { name: 'Converted', value: demoKPIs?.conversionRate || 0 },
-        { name: 'Remaining', value: 100 - (demoKPIs?.conversionRate || 0) },
+        { name: 'Converted', value: nonCo2ConvRate },
+        { name: 'Remaining', value: 100 - nonCo2ConvRate },
       ];
 
   const handleSendCustomPpm = async (val?: number) => {
@@ -461,14 +564,80 @@ export default function DashboardOverview() {
             </>
           )}
 
-          {demoMode && !isCO2 && (
-            <span className="status-badge status-badge--demo">
-              <AlertTriangle size={10} />
-              DEMO DATA
-            </span>
+          {isEnergy && (
+            <>
+              <div
+                className={`status-badge ${isConnected ? 'status-badge--online' : 'status-badge--offline'}`}
+                title="Firebase Realtime Database connection status"
+              >
+                {isConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
+                {isConnected ? 'FIREBASE LIVE STREAM' : 'FIREBASE DISCONNECTED'}
+              </div>
+
+              <div
+                className={`status-badge ${energyGenerating ? 'status-badge--online' : 'status-badge--warning'}`}
+                title="Process status from /heat_to_energy"
+              >
+                <Activity size={12} />
+                {energyStatusLabel}
+              </div>
+
+              <div
+                className={`status-badge ${heatToEnergy.led_on ? 'status-badge--online' : 'status-badge--offline'}`}
+                title="LED status from /heat_to_energy/led_on"
+              >
+                <Power size={12} />
+                {heatToEnergy.led_on ? 'LED ON' : 'LED OFF'}
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {/* Hardware Connection Banner for Energy / Thermal */}
+      {isEnergy && (
+        <div style={{ marginBottom: 'var(--space-6)' }}>
+          <BorderGlow
+            edgeSensitivity={35}
+            glowColor="136 100 60"
+            backgroundColor="#131920"
+            borderRadius={14}
+            glowRadius={35}
+            glowIntensity={1.2}
+            coneSpread={28}
+            colors={['#00FF50', '#00F0FF', '#3B82F6']}
+            fillOpacity={0.2}
+            style={{ padding: 'var(--space-4) var(--space-6)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(0, 255, 80, 0.12)',
+                    color: '#00FF50',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Activity size={18} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                    Firebase Realtime Database: <span className="font-mono" style={{ color: '#00FF50' }}>/heat_to_energy</span>
+                  </div>
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
+                    Listening to <code style={{ color: 'var(--color-text-secondary)' }}>https://she-360-default-rtdb.firebaseio.com</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </BorderGlow>
+        </div>
+      )}
 
       {/* Hardware Connection & Live Simulator Panel for CO2 */}
       {isCO2 && (
@@ -583,18 +752,22 @@ export default function DashboardOverview() {
         <div className="chart-container">
           <div className="chart-container__header">
             <span className="chart-container__title">
-              {isCO2 ? 'Live CO₂ Stream Trend' : 'Waste Input Trend'}
+              {isCO2 ? 'Live CO₂ Stream Trend' : isEnergy ? 'Live Power Output Trend (mW)' : 'Waste Input Trend'}
             </span>
             <span className="text-xs text-tertiary">
-              {isCO2 ? (history.length > 0 ? `${history.length} Live Readings` : 'Real-time Stream') : 'Last 24 hours'}
+              {isCO2
+                ? history.length > 0 ? `${history.length} Live Readings` : 'Real-time Stream'
+                : isEnergy
+                ? heatToEnergyHistory.length > 0 ? `${heatToEnergyHistory.length} Live Readings` : 'Real-time Stream'
+                : 'Last 24 hours'}
             </span>
           </div>
           <div className="chart-container__body">
-            {isCO2 && liveChartData.length === 0 ? (
+            {(isCO2 || isEnergy) && liveChartData.length === 0 ? (
               <div style={{ height: 220, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-tertiary)', gap: 8 }}>
                 <Activity size={24} style={{ opacity: 0.5 }} />
                 <span>Waiting for live readings from ESP32...</span>
-                <span style={{ fontSize: 'var(--text-xs)' }}>Use the test buttons above to push an initial reading</span>
+                {isCO2 && <span style={{ fontSize: 'var(--text-xs)' }}>Use the test buttons above to push an initial reading</span>}
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={220}>

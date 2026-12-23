@@ -1,341 +1,238 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Html } from '@react-three/drei';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { useIoTStore } from '@/stores/iotStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
+import {
+  AgitatedReactor,
+  CentrifugalPump,
+  ControlCabinet,
+  ControlValve,
+  CycloneSeparator,
+  Foundation,
+  HazardStripe,
+  HeatExchanger,
+  IndustrialFloor,
+  IndustrialLighting,
+  IndustrialPipe,
+  IndustrialSilo,
+  InstrumentPanel,
+  PipeRack,
+  Platform,
+  ScrubberColumn,
+} from '../IndustrialParts';
 
-/* ============================================================
-   CO₂ MINERAL CARBONATION REACTOR
-   
-   Unique scene: Chemical reactor with gas flow, bubbles,
-   reaction tank, pump, and precipitation collection.
-   
-   NOT a generic factory — this is a wet chemistry process.
-   ============================================================ */
+function CarbonationPlant() {
+  const { co2_ppm, approval, emergencyStop, toggleApproval, togglePump } = useIoTStore();
+  const { speed, selectedEquipment, selectEquipment } = useDigitalTwinStore();
+  const { benchmark, values, active } = useIndustrialTelemetry('mineral_carbonation');
+  if (!benchmark) return null;
 
-function CO2SourceChamber({ onClick }: { onClick: () => void }) {
-  const meshRef = useRef<THREE.Mesh>(null!);
-  const { co2_ppm } = useIoTStore();
-  const intensity = co2_ppm ? Math.min(co2_ppm / 1200, 1) : 0.3;
-
-  return (
-    <group position={[-6, 0, 0]} onClick={onClick}>
-      {/* Main vessel */}
-      <mesh ref={meshRef} position={[0, 1.2, 0]}>
-        <cylinderGeometry args={[0.8, 0.9, 2.4, 16]} />
-        <meshStandardMaterial color="#4A5568" metalness={0.7} roughness={0.3} />
-      </mesh>
-      {/* Top cap */}
-      <mesh position={[0, 2.5, 0]}>
-        <sphereGeometry args={[0.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#4A5568" metalness={0.7} roughness={0.3} />
-      </mesh>
-      {/* Gas emission indicator */}
-      <mesh position={[0, 3.0, 0]}>
-        <cylinderGeometry args={[0.15, 0.15, 0.6, 8]} />
-        <meshStandardMaterial color="#718096" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Emission glow */}
-      <pointLight position={[0, 3.3, 0]} color="#22C55E" intensity={intensity * 2} distance={3} />
-      <Html position={[0, 3.8, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#22C55E', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          CO₂ Source {co2_ppm ? `${co2_ppm} ppm` : '—'}
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function GasPipeline() {
-  const points = useMemo(() => [
-    new THREE.Vector3(-5.1, 1.5, 0),
-    new THREE.Vector3(-4, 1.5, 0),
-    new THREE.Vector3(-3, 1.8, 0),
-    new THREE.Vector3(-1.5, 1.8, 0),
-  ], []);
-  
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(points), [points]);
-  const tubeGeom = useMemo(() => new THREE.TubeGeometry(curve, 20, 0.12, 8, false), [curve]);
+  const accent = emergencyStop ? '#C95252' : '#3B9E78';
 
   return (
     <group>
-      <mesh geometry={tubeGeom}>
-        <meshStandardMaterial color="#63B3ED" metalness={0.6} roughness={0.3} transparent opacity={0.8} />
-      </mesh>
-      {/* Pipe supports */}
-      {[-4, -3, -2].map((x) => (
-        <mesh key={x} position={[x, 0.75, 0]}>
-          <boxGeometry args={[0.08, 1.5, 0.08]} />
-          <meshStandardMaterial color="#4A5568" metalness={0.5} roughness={0.5} />
-        </mesh>
-      ))}
+      <IndustrialFloor accentColor={accent} label="Mineral Carbonation · MC-100" width={22} depth={12} />
+
+      {/* Utilities spine behind the process line */}
+      <PipeRack position={[0, 0, -4.2]} length={15} depth={1.0} height={3.6} bays={5} />
+
+      {/* 1 · Flue gas absorption / scrubbing column */}
+      <ScrubberColumn
+        position={[-6.3, 0, -0.4]}
+        label="T-101"
+        sublabel="Flue gas scrubber"
+        active={co2_ppm !== null && !emergencyStop}
+        selected={selectedEquipment === 'co2_source'}
+        onClick={() => selectEquipment('co2_source')}
+        height={4.8}
+        radius={0.8}
+        accentColor={accent}
+      />
+
+      {/* 2 · Feed pump skid */}
+      <Foundation position={[-3.5, 0, 0.8]} width={2.4} depth={1.5} height={0.18} />
+      <CentrifugalPump
+        position={[-3.5, 0.18, 0.8]}
+        active={active}
+        emergency={emergencyStop}
+        label="P-101"
+        name="Slurry feed pump"
+        onClick={() => {
+          selectEquipment('pump');
+          if (!emergencyStop) void togglePump();
+        }}
+      />
+
+      {/* 3 · CO₂ isolation valve on the feed line */}
+      <ControlValve
+        position={[-4.95, 2.05, 0.2]}
+        isOpen={approval && !emergencyStop}
+        actuator="pneumatic"
+        label="FV-101"
+        onClick={() => {
+          selectEquipment('valve_1');
+          if (!emergencyStop) void toggleApproval();
+        }}
+      />
+      <HazardStripe position={[-4.95, 0.02, 1.2]} length={1.3} width={0.32} segments={6} />
+
+      {/* 4 · Mineral carbonation CSTR with access platform */}
+      <Foundation position={[-0.9, 0, 0.15]} width={3.2} depth={3.2} height={0.22} />
+      <AgitatedReactor
+        position={[-0.9, 0.22, 0.15]}
+        label="R-101"
+        sublabel="Carbonation CSTR"
+        active={active}
+        selected={selectedEquipment === 'reactor'}
+        speed={speed}
+        onClick={() => selectEquipment('reactor')}
+        radius={1.15}
+        height={2.6}
+        accentColor={accent}
+        jacketColor="#46545D"
+      />
+      <Platform position={[2.1, 0, -1.2]} width={2.2} depth={1.5} height={2.25} />
+
+      {/* 5 · Slurry cooler / heat recovery */}
+      <HeatExchanger
+        position={[2.6, 0, -1.2]}
+        length={2.9}
+        radius={0.5}
+        active={active}
+        label="E-101"
+        name="Slurry cooler"
+        onClick={() => selectEquipment('gas_pipeline')}
+      />
+
+      {/* 6 · CaCO₃ hydrocyclone and product silo */}
+      <CycloneSeparator
+        position={[5.0, 0, 0.4]}
+        label="CY-101"
+        sublabel="CaCO₃ hydrocyclone"
+        active={active}
+        selected={selectedEquipment === 'collector'}
+        onClick={() => selectEquipment('collector')}
+        radius={0.75}
+        accentColor={accent}
+      />
+      <IndustrialSilo
+        position={[7.0, 0, -1.4]}
+        radius={1.0}
+        height={2.5}
+        color="#3E4B53"
+        accentColor={accent}
+        label="S-101"
+        sublabel="CaCO₃ product silo"
+        active={active}
+        selected={selectedEquipment === 'collector'}
+        onClick={() => selectEquipment('collector')}
+        level={0.68}
+      />
+
+      {/* Field control station + local HMI */}
+      <ControlCabinet position={[1.7, 0, 2.7]} label="MC-100 LOCAL" active={active} alarm={emergencyStop} />
+
+      {/* Operator instrument board (live benchmark values) */}
+      <InstrumentPanel
+        position={[-0.4, 0, 4.6]}
+        title={benchmark.title}
+        code={benchmark.tag}
+        instruments={benchmark.instruments}
+        values={values}
+        accent={accent}
+        emergency={emergencyStop}
+      />
+
+      {/* CO₂ feed from scrubber to reactor */}
+      <IndustrialPipe
+        points={[
+          [-5.5, 1.0, -0.4],
+          [-4.95, 1.9, 0.2],
+          [-4.0, 2.0, 0.2],
+          [-2.4, 2.0, 0.15],
+          [-1.8, 2.75, 0.15],
+        ]}
+        radius={0.09}
+        color="#64717A"
+        flowColor="#43D18B"
+        active={active && approval}
+        speed={speed}
+      />
+      {/* Scrubber bottoms to feed pump */}
+      <IndustrialPipe
+        points={[
+          [-5.7, 0.75, -0.55],
+          [-4.6, 0.6, 0.3],
+          [-3.9, 0.78, 0.8],
+        ]}
+        radius={0.1}
+        color="#55636E"
+        flowColor="#5CB896"
+        active={active}
+        speed={speed}
+      />
+      {/* Reactor to cooler to hydrocyclone */}
+      <IndustrialPipe
+        points={[
+          [0.3, 1.5, 0.15],
+          [1.3, 1.25, -0.5],
+          [2.0, 1.0, -0.8],
+          [4.2, 1.0, -0.1],
+          [4.55, 1.6, 0.25],
+        ]}
+        radius={0.1}
+        color="#7E8A93"
+        flowColor="#8ED9A6"
+        active={active}
+        speed={speed}
+      />
+      {/* Hydrocyclone overflow to silo */}
+      <IndustrialPipe
+        points={[
+          [5.45, 2.4, 0.25],
+          [6.2, 2.5, -0.6],
+          [6.7, 2.9, -1.1],
+        ]}
+        radius={0.08}
+        color="#8B979F"
+        flowColor="#D9A521"
+        active={active}
+        speed={speed}
+      />
+      {/* Utility water / wash line */}
+      <IndustrialPipe
+        points={[
+          [-2.8, 3.35, -3.85],
+          [-2.2, 2.4, -1.5],
+          [-1.6, 2.1, 0.2],
+        ]}
+        radius={0.055}
+        color="#3D6A86"
+        flowColor="#5B8FB9"
+        active={active}
+        speed={speed}
+        supports={false}
+      />
     </group>
-  );
-}
-
-function Valve({ position, isOpen, onClick }: { position: [number, number, number]; isOpen: boolean; onClick: () => void }) {
-  const handleRef = useRef<THREE.Mesh>(null!);
-  
-  useFrame(() => {
-    if (handleRef.current) {
-      const target = isOpen ? Math.PI / 2 : 0;
-      handleRef.current.rotation.z += (target - handleRef.current.rotation.z) * 0.05;
-    }
-  });
-
-  return (
-    <group position={position} onClick={onClick}>
-      {/* Valve body */}
-      <mesh>
-        <cylinderGeometry args={[0.2, 0.2, 0.3, 8]} />
-        <meshStandardMaterial color={isOpen ? '#22C55E' : '#EF4444'} metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* Handle */}
-      <mesh ref={handleRef} position={[0, 0.25, 0]}>
-        <boxGeometry args={[0.4, 0.06, 0.06]} />
-        <meshStandardMaterial color="#E2E8F0" metalness={0.5} roughness={0.3} />
-      </mesh>
-      <Html position={[0, 0.6, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '2px 6px', borderRadius: 3, fontSize: 9, color: isOpen ? '#22C55E' : '#EF4444', fontFamily: 'monospace', border: '1px solid #1E2736' }}>
-          {isOpen ? 'OPEN' : 'CLOSED'}
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function Pump({ onClick }: { onClick: () => void }) {
-  const impellerRef = useRef<THREE.Mesh>(null!);
-  const { pump, emergencyStop } = useIoTStore();
-
-  useFrame((_, delta) => {
-    if (impellerRef.current && pump && !emergencyStop) {
-      impellerRef.current.rotation.y += delta * 5;
-    }
-  });
-
-  return (
-    <group position={[-1, 0.3, 1.5]} onClick={onClick}>
-      {/* Pump housing */}
-      <mesh>
-        <boxGeometry args={[0.6, 0.5, 0.6]} />
-        <meshStandardMaterial color="#2D3748" metalness={0.7} roughness={0.3} />
-      </mesh>
-      {/* Impeller visible through top */}
-      <mesh ref={impellerRef} position={[0, 0.3, 0]}>
-        <torusGeometry args={[0.15, 0.04, 4, 6]} />
-        <meshStandardMaterial color={pump ? '#3B82F6' : '#4A5568'} metalness={0.5} roughness={0.3} />
-      </mesh>
-      {/* Motor */}
-      <mesh position={[0.4, 0, 0]}>
-        <cylinderGeometry args={[0.15, 0.15, 0.4, 8]} />
-        <meshStandardMaterial color="#1A202C" metalness={0.6} roughness={0.4} />
-      </mesh>
-      <Html position={[0, 0.8, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '2px 6px', borderRadius: 3, fontSize: 9, color: pump ? '#3B82F6' : '#6E7681', fontFamily: 'monospace', border: '1px solid #1E2736' }}>
-          Pump {pump ? 'ON' : 'OFF'}
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function ReactionTank({ onClick }: { onClick: () => void }) {
-  const bubblesRef = useRef<THREE.InstancedMesh>(null!);
-  const { co2_ppm, pump, emergencyStop } = useIoTStore();
-  const bubbleCount = 30;
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const bubbleData = useRef(
-    Array.from({ length: bubbleCount }, () => ({
-      x: (Math.random() - 0.5) * 0.8,
-      y: Math.random() * 1.5 - 0.5,
-      z: (Math.random() - 0.5) * 0.8,
-      speed: 0.3 + Math.random() * 0.5,
-      scale: 0.02 + Math.random() * 0.04,
-    }))
-  );
-
-  useFrame((_, delta) => {
-    if (!bubblesRef.current) return;
-    const active = pump && !emergencyStop;
-    const intensity = co2_ppm ? Math.min(co2_ppm / 1000, 1) : 0.3;
-
-    bubbleData.current.forEach((b, i) => {
-      if (active) {
-        b.y += delta * b.speed * 1 * intensity * 2;
-        if (b.y > 1.5) {
-          b.y = -0.5;
-          b.x = (Math.random() - 0.5) * 0.8;
-          b.z = (Math.random() - 0.5) * 0.8;
-        }
-      }
-      dummy.position.set(b.x, b.y, b.z);
-      dummy.scale.setScalar(active ? b.scale : 0);
-      dummy.updateMatrix();
-      bubblesRef.current.setMatrixAt(i, dummy.matrix);
-    });
-    bubblesRef.current.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <group position={[0, 0, 0]} onClick={onClick}>
-      {/* Tank body — transparent to show bubbles */}
-      <mesh position={[0, 1.2, 0]}>
-        <cylinderGeometry args={[1, 1, 2.8, 24]} />
-        <meshStandardMaterial color="#1A365D" metalness={0.3} roughness={0.2} transparent opacity={0.35} side={THREE.DoubleSide} />
-      </mesh>
-      {/* Tank bottom */}
-      <mesh position={[0, -0.2, 0]}>
-        <cylinderGeometry args={[1, 0.85, 0.2, 24]} />
-        <meshStandardMaterial color="#2D3748" metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* Liquid level */}
-      <mesh position={[0, 0.8, 0]}>
-        <cylinderGeometry args={[0.95, 0.95, 1.8, 24]} />
-        <meshStandardMaterial color="#2563EB" metalness={0.1} roughness={0.6} transparent opacity={0.3} />
-      </mesh>
-      {/* Bubbles — instanced for performance */}
-      <instancedMesh ref={bubblesRef} args={[undefined, undefined, bubbleCount]} position={[0, 1, 0]}>
-        <sphereGeometry args={[1, 6, 6]} />
-        <meshStandardMaterial color="#93C5FD" transparent opacity={0.7} />
-      </instancedMesh>
-      {/* Agitator shaft */}
-      <mesh position={[0, 2.8, 0]}>
-        <cylinderGeometry args={[0.04, 0.04, 1.2, 6]} />
-        <meshStandardMaterial color="#718096" metalness={0.7} roughness={0.3} />
-      </mesh>
-      <Html position={[0, 3.5, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#93C5FD', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          Reaction Tank
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function CaCO3Collector({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-  const pileScale = (pump && !emergencyStop) ? 1 : 0.3;
-
-  return (
-    <group position={[4, 0, 0]} onClick={onClick}>
-      {/* Collection bin */}
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[1.4, 1, 1.2]} />
-        <meshStandardMaterial color="#2D3748" metalness={0.6} roughness={0.3} />
-      </mesh>
-      {/* CaCO₃ material pile */}
-      <mesh position={[0, 1.1, 0]} scale={[pileScale, pileScale, pileScale]}>
-        <coneGeometry args={[0.5, 0.4, 8]} />
-        <meshStandardMaterial color="#F7FAFC" metalness={0.1} roughness={0.8} />
-      </mesh>
-      <Html position={[0, 2, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '3px 8px', borderRadius: 4, fontSize: 10, color: '#E2E8F0', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #1E2736' }}>
-          CaCO₃ Output
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function OutputPipeline() {
-  const points = useMemo(() => [
-    new THREE.Vector3(1, 0.5, 0),
-    new THREE.Vector3(2, 0.5, 0),
-    new THREE.Vector3(3, 0.5, 0),
-    new THREE.Vector3(3.3, 0.5, 0),
-  ], []);
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(points), [points]);
-  const tubeGeom = useMemo(() => new THREE.TubeGeometry(curve, 12, 0.08, 8, false), [curve]);
-
-  return (
-    <mesh geometry={tubeGeom}>
-      <meshStandardMaterial color="#A0AEC0" metalness={0.5} roughness={0.4} />
-    </mesh>
-  );
-}
-
-function Floor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
-      <planeGeometry args={[20, 14]} />
-      <meshStandardMaterial color="#0F1318" metalness={0.1} roughness={0.9} />
-    </mesh>
-  );
-}
-
-function EmergencyBeacon() {
-  const { emergencyStop } = useIoTStore();
-  const ref = useRef<THREE.PointLight>(null!);
-
-  useFrame(({ clock }) => {
-    if (ref.current && emergencyStop) {
-      ref.current.intensity = (Math.sin(clock.elapsedTime * 6) + 1) * 3;
-    }
-  });
-
-  if (!emergencyStop) return null;
-
-  return (
-    <>
-      <pointLight ref={ref} position={[0, 5, 0]} color="#EF4444" intensity={3} distance={15} />
-      <Html position={[0, 5, 0]} center>
-        <div style={{
-          background: 'rgba(239,68,68,0.9)',
-          padding: '6px 16px',
-          borderRadius: 4,
-          fontSize: 14,
-          fontWeight: 700,
-          color: '#fff',
-          fontFamily: 'Inter, sans-serif',
-          letterSpacing: '0.1em',
-          animation: 'pulse 0.5s infinite alternate',
-        }}>
-          ⚠ EMERGENCY STOP ⚠
-        </div>
-      </Html>
-    </>
   );
 }
 
 export default function CO2Scene() {
-  const { selectEquipment } = useDigitalTwinStore();
-  const { approval } = useIoTStore();
-
   return (
     <Canvas
-      camera={{ position: [5, 5, 8], fov: 50 }}
       shadows
-      style={{ background: '#0A0D10' }}
+      camera={{ position: [0.5, 6.4, 15.2], fov: 42 }}
+      dpr={[1, 1.6]}
+      gl={{ antialias: true }}
+      style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <ambientLight intensity={0.3} />
-      <directionalLight position={[8, 10, 5]} intensity={0.8} castShadow />
-      <directionalLight position={[-5, 5, -3]} intensity={0.3} color="#3B82F6" />
-
-      <OrbitControls
-        enableDamping
-        dampingFactor={0.05}
-        minDistance={3}
-        maxDistance={20}
-        maxPolarAngle={Math.PI / 2.1}
-      />
-
-      <Floor />
-      <EmergencyBeacon />
-
-      {/* Process flow: Source → Pipeline → Valve → Reactor → Collector */}
-      <CO2SourceChamber onClick={() => selectEquipment('co2_source')} />
-      <GasPipeline />
-      <Valve position={[-1.5, 1.8, 0]} isOpen={approval} onClick={() => selectEquipment('valve_1')} />
-      <Pump onClick={() => selectEquipment('pump')} />
-      <ReactionTank onClick={() => selectEquipment('reactor')} />
-      <OutputPipeline />
-      <CaCO3Collector onClick={() => selectEquipment('collector')} />
-
-      <Environment preset="night" />
+      <IndustrialLighting accentColor="#3B9E78" />
+      <CarbonationPlant />
+      <OrbitControls enablePan enableZoom enableDamping target={[0, 1.6, 0]} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} />
     </Canvas>
   );
 }

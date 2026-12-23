@@ -1,255 +1,175 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Html } from '@react-three/drei';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { useIoTStore } from '@/stores/iotStore';
 import { useDigitalTwinStore } from '@/stores/digitalTwinStore';
+import { useIndustrialTelemetry } from '@/hooks/useIndustrialTelemetry';
+import {
+  Autoclave,
+  CentrifugalPump,
+  ControlCabinet,
+  ControlValve,
+  ConveyorSystem,
+  Foundation,
+  HazardStripe,
+  IndustrialFloor,
+  IndustrialLighting,
+  IndustrialPipe,
+  IndustrialSilo,
+  InstrumentPanel,
+  PalletStack,
+} from '../IndustrialParts';
 
-/* ============================================================
-   CARBON-CURED CONCRETE — CO₂ MINERALIZATION CURING AUTOCLAVE
-   Process: CO₂ + Ca₂SiO₄ + H₂O → C-S-H + CaCO₃ (Permanent Mineralization)
-   3D Scene: Heavy autoclave chamber, rail cart with precast blocks,
-   overhead CO₂ injection fog, laser mineralization scanner & cured pallets.
-   ============================================================ */
+function ConcreteCuringPlant() {
+  const { co2_ppm, approval, emergencyStop } = useIoTStore();
+  const { speed, selectedEquipment, selectEquipment } = useDigitalTwinStore();
+  const { benchmark, values, active } = useIndustrialTelemetry('carbon_cured_concrete');
+  if (!benchmark) return null;
 
-function AutoclaveChamber({ onClick }: { onClick: () => void }) {
-  const { co2_ppm, pump, emergencyStop } = useIoTStore();
-  const fogRef = useRef<THREE.InstancedMesh>(null!);
-  const laserRef = useRef<THREE.Mesh>(null!);
-  const count = 30;
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-
-  const particles = useRef(
-    Array.from({ length: count }, () => ({
-      x: (Math.random() - 0.5) * 2.2,
-      y: 0.4 + Math.random() * 1.6,
-      z: (Math.random() - 0.5) * 1.4,
-      speed: 0.2 + Math.random() * 0.3,
-      scale: 0.05 + Math.random() * 0.08,
-    }))
-  );
-
-  useFrame(({ clock }, delta) => {
-    const active = pump && !emergencyStop;
-    const intensity = co2_ppm ? Math.min(co2_ppm / 900, 1.5) : 0.6;
-
-    // Laser scan animation
-    if (laserRef.current) {
-      if (active) {
-        laserRef.current.position.x = -1.2 + Math.sin(clock.elapsedTime * 2) * 1.2;
-      }
-    }
-
-    // CO2 curing mist animation
-    if (fogRef.current) {
-      particles.current.forEach((p, i) => {
-        if (active) {
-          p.y -= delta * p.speed * intensity;
-          if (p.y < 0.3) p.y = 2.0;
-        }
-        dummy.position.set(-1.2 + p.x, p.y, p.z);
-        dummy.scale.setScalar(active ? p.scale : 0);
-        dummy.updateMatrix();
-        fogRef.current.setMatrixAt(i, dummy.matrix);
-      });
-      fogRef.current.instanceMatrix.needsUpdate = true;
-    }
-  });
-
-  return (
-    <group position={[-1.2, 0, 0]} onClick={onClick}>
-      {/* Heavy Cylindrical Autoclave Shell */}
-      <mesh position={[0, 1.4, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[1.5, 1.5, 3.8, 32]} />
-        <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.3} side={THREE.DoubleSide} />
-      </mesh>
-
-      {/* Structural Reinforcing Girth Rings */}
-      {[-1.2, 0, 1.2].map((x) => (
-        <mesh key={x} position={[x, 1.4, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <torusGeometry args={[1.55, 0.08, 12, 36]} />
-          <meshStandardMaterial color="#F59E0B" metalness={0.9} roughness={0.2} />
-        </mesh>
-      ))}
-
-      {/* Overhead High-Pressure CO2 Manifold */}
-      <mesh position={[0, 2.5, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.06, 0.06, 3.4, 12]} />
-        <meshStandardMaterial color="#00FF50" metalness={0.8} roughness={0.2} />
-      </mesh>
-
-      {/* Internal Motorized Rail Tracks */}
-      <mesh position={[0, 0.25, -0.4]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.03, 0.03, 4.4, 8]} />
-        <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.1} />
-      </mesh>
-      <mesh position={[0, 0.25, 0.4]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.03, 0.03, 4.4, 8]} />
-        <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.1} />
-      </mesh>
-
-      {/* Curing CO2 Mist Particles */}
-      <instancedMesh ref={fogRef} args={[undefined, undefined, count]}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshStandardMaterial color="#E2E8F0" transparent opacity={0.35} />
-      </instancedMesh>
-
-      {/* Mineralization Scanning Laser Plane */}
-      <mesh ref={laserRef} position={[0, 1.3, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <planeGeometry args={[2.2, 1.4]} />
-        <meshBasicMaterial color="#00FF50" transparent opacity={pump && !emergencyStop ? 0.3 : 0} side={THREE.DoubleSide} />
-      </mesh>
-
-      <Html position={[0, 3.3, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.95)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#00FF50', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #00FF5055', textAlign: 'center' }}>
-          <div>CO₂ Curing Autoclave (1.5 Bar)</div>
-          <div style={{ fontSize: 8, color: '#94A3B8' }}>Permanent Carbon Mineralization</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function PrecastConcreteCart({ onClick }: { onClick: () => void }) {
-  const { pump, emergencyStop } = useIoTStore();
-
-  return (
-    <group position={[-1.2, 0.35, 0]} onClick={onClick}>
-      {/* Heavy Steel Rail Cart Bed */}
-      <mesh position={[0, 0.08, 0]}>
-        <boxGeometry args={[2.4, 0.12, 1.1]} />
-        <meshStandardMaterial color="#1E293B" metalness={0.9} roughness={0.2} />
-      </mesh>
-
-      {/* Stacked Concrete Masonry Units (CMUs / Blocks) */}
-      {[-0.8, -0.27, 0.27, 0.8].map((x, xi) =>
-        [-0.3, 0.3].map((z, zi) =>
-          [0.26, 0.58, 0.9].map((y, yi) => (
-            <mesh key={`${xi}-${zi}-${yi}`} position={[x, y, z]}>
-              <boxGeometry args={[0.48, 0.28, 0.48]} />
-              <meshStandardMaterial
-                color={pump && !emergencyStop ? '#78716C' : '#A8A29E'}
-                roughness={0.95}
-                metalness={0.05}
-              />
-            </mesh>
-          ))
-        )
-      )}
-
-      {/* Mineralization Percentage Tag */}
-      <Html position={[0, 1.4, 0]} center>
-        <div style={{ background: 'rgba(10,13,16,0.9)', padding: '2px 6px', borderRadius: 3, fontSize: 9, color: '#4ADE80', fontFamily: 'monospace', border: '1px solid #22C55E44' }}>
-          {pump && !emergencyStop ? 'Curing: 89% Mineralized' : 'Precast Batch Loaded'}
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function CuredProductPalletizer({ onClick }: { onClick: () => void }) {
-  return (
-    <group position={[4.2, 0, 0]} onClick={onClick}>
-      {/* Wooden / Composite Loading Pallet */}
-      <mesh position={[0, 0.1, 0]}>
-        <boxGeometry args={[1.8, 0.16, 1.4]} />
-        <meshStandardMaterial color="#B45309" roughness={0.9} />
-      </mesh>
-
-      {/* Stack of Finished Green Concrete Blocks */}
-      {[-0.5, 0.5].map((x) =>
-        [-0.35, 0.35].map((z) =>
-          [0.32, 0.68, 1.04, 1.4].map((y, yi) => (
-            <mesh key={`${x}-${z}-${yi}`} position={[x, y, z]}>
-              <boxGeometry args={[0.7, 0.32, 0.55]} />
-              <meshStandardMaterial color="#44403C" roughness={0.85} metalness={0.1} />
-            </mesh>
-          ))
-        )
-      )}
-
-      <Html position={[0, 2.0, 0]} center>
-        <div style={{ background: 'rgba(15,23,42,0.95)', padding: '4px 10px', borderRadius: 4, fontSize: 10, color: '#E2E8F0', fontFamily: 'monospace', whiteSpace: 'nowrap', border: '1px solid #78716C77', textAlign: 'center' }}>
-          <div>Carbon-Sequestered Concrete</div>
-          <div style={{ fontSize: 8, color: '#22C55E' }}>Strength: 52 MPa | Net Negative</div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function ConnectivePipelines() {
-  const points = useMemo(
-    () => [
-      new THREE.Vector3(-5.5, 2.2, 0),
-      new THREE.Vector3(-3.5, 2.2, 0),
-      new THREE.Vector3(-3.5, 2.5, 0),
-      new THREE.Vector3(-1.2, 2.5, 0),
-    ],
-    []
-  );
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(points), [points]);
-  const tubeGeom = useMemo(() => new THREE.TubeGeometry(curve, 16, 0.08, 8, false), [curve]);
+  const accent = emergencyStop ? '#C95252' : '#3B9E78';
 
   return (
     <group>
-      {/* CO2 Gas Feed Line */}
-      <mesh geometry={tubeGeom}>
-        <meshStandardMaterial color="#00FF50" metalness={0.8} roughness={0.2} />
-      </mesh>
-      {/* Supply Tank Valve */}
-      <mesh position={[-5.5, 1.6, 0]}>
-        <cylinderGeometry args={[0.7, 0.7, 3, 20]} />
-        <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.2} />
-      </mesh>
-    </group>
-  );
-}
+      <IndustrialFloor accentColor={accent} label="Carbon-Cured Concrete · CC-400" width={22} depth={12} />
 
-function Floor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
-      <planeGeometry args={[22, 16]} />
-      <meshStandardMaterial color="#0C0E12" metalness={0.1} roughness={0.9} />
-    </mesh>
+      {/* CO₂ dosing / buffer silo */}
+      <IndustrialSilo
+        position={[-6.3, 0, -0.8]}
+        radius={0.9}
+        height={2.6}
+        color="#3E4B53"
+        accentColor={accent}
+        label="S-401"
+        sublabel={co2_ppm !== null ? `CO₂ dosing · ${co2_ppm} ppm` : 'CO₂ dosing silo'}
+        active={active}
+        selected={selectedEquipment === 'co2_source'}
+        onClick={() => selectEquipment('co2_source')}
+        level={0.58}
+      />
+
+      {/* Dosing pump */}
+      <Foundation position={[-3.7, 0, 0.6]} width={2.3} depth={1.5} height={0.16} />
+      <CentrifugalPump
+        position={[-3.7, 0.16, 0.6]}
+        active={active}
+        emergency={emergencyStop}
+        label="P-401"
+        name="CO₂ dosing pump"
+        onClick={() => selectEquipment('pump')}
+      />
+
+      {/* Main CO₂ injection valve */}
+      <ControlValve
+        position={[-2.8, 1.95, 0.2]}
+        isOpen={approval && !emergencyStop}
+        actuator="electric"
+        label="FV-401"
+        onClick={() => selectEquipment('valve_1')}
+      />
+
+      {/* Curing autoclave */}
+      <Foundation position={[1.0, 0, 0.2]} width={5.4} depth={2.4} height={0.16} />
+      <Autoclave
+        position={[1.0, 0.16, 0.2]}
+        active={active}
+        label="AC-401"
+        name="CO₂ curing autoclave"
+        selected={selectedEquipment === 'reactor'}
+        onClick={() => selectEquipment('reactor')}
+        accentColor={accent}
+        length={4.4}
+        radius={1.12}
+      />
+      <HazardStripe position={[1.0, 0.02, 2.05]} length={4.8} width={0.4} segments={12} />
+
+      {/* Pallet transfer conveyor on the loading side */}
+      <ConveyorSystem
+        position={[5.2, 0, 1.45]}
+        length={3.2}
+        active={active}
+        speed={speed}
+        color="#8E9BA6"
+        label="CV-401"
+        name="Pallet transfer conveyor"
+      />
+
+      {/* Staged raw pallets and cured dispatch pallets */}
+      <PalletStack position={[-1.9, 0, 2.6]} layers={3} color="#8E979D" active={active} label="RAW" />
+      <PalletStack position={[6.9, 0, -1.7]} layers={4} color="#A6AFB5" active={active} label="CURED" />
+
+      <ControlCabinet position={[3.7, 0, 3.0]} label="CC-400 LOCAL" active={active} alarm={emergencyStop} />
+
+      <InstrumentPanel
+        position={[-0.2, 0, 4.8]}
+        title={benchmark.title}
+        code={benchmark.tag}
+        instruments={benchmark.instruments}
+        values={values}
+        accent={accent}
+        emergency={emergencyStop}
+      />
+
+      {/* CO₂ supply to dosing pump */}
+      <IndustrialPipe
+        points={[
+          [-5.4, 1.2, -0.8],
+          [-4.6, 1.0, -0.2],
+          [-4.15, 0.9, 0.5],
+        ]}
+        radius={0.085}
+        color="#64717A"
+        flowColor="#43D18B"
+        active={active}
+        speed={speed}
+      />
+      {/* Pump discharge to injection valve and autoclave manifold */}
+      <IndustrialPipe
+        points={[
+          [-3.2, 0.95, 0.6],
+          [-2.85, 1.85, 0.25],
+          [-2.2, 2.0, 0.1],
+          [-1.2, 2.0, 0.1],
+          [-0.6, 2.75, 0.2],
+        ]}
+        radius={0.075}
+        color="#83909A"
+        flowColor="#5CB896"
+        active={active && approval}
+        speed={speed}
+      />
+      {/* Autoclave condensate / vent */}
+      <IndustrialPipe
+        points={[
+          [2.0, 3.0, 0.2],
+          [2.5, 3.4, -1.2],
+          [2.1, 3.6, -2.6],
+        ]}
+        radius={0.06}
+        color="#A7B2BA"
+        flowColor="#8FA8B8"
+        active={active}
+        speed={speed}
+        supports={false}
+        insulated
+      />
+    </group>
   );
 }
 
 export default function CarbonCuredConcreteScene() {
-  const { selectEquipment } = useDigitalTwinStore();
-  const { emergencyStop } = useIoTStore();
-
   return (
     <Canvas
-      camera={{ position: [5.5, 6, 8.5], fov: 48 }}
       shadows
-      style={{ background: '#080A0E' }}
+      camera={{ position: [0.3, 6.0, 15.0], fov: 42 }}
+      dpr={[1, 1.6]}
+      gl={{ antialias: true }}
+      style={{ width: '100%', height: '100%', display: 'block' }}
     >
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[9, 12, 6]} intensity={0.9} castShadow />
-      <directionalLight position={[-6, 6, -4]} intensity={0.4} color="#00FF50" />
-
-      {emergencyStop && (
-        <pointLight position={[0, 6, 0]} color="#EF4444" intensity={4} distance={20} />
-      )}
-
-      <OrbitControls
-        enableDamping
-        dampingFactor={0.05}
-        minDistance={3}
-        maxDistance={22}
-        maxPolarAngle={Math.PI / 2.1}
-      />
-
-      <Floor />
-      <ConnectivePipelines />
-      <AutoclaveChamber onClick={() => selectEquipment('reactor')} />
-      <PrecastConcreteCart onClick={() => selectEquipment('valve_1')} />
-      <CuredProductPalletizer onClick={() => selectEquipment('collector')} />
-
-      <Environment preset="city" />
+      <IndustrialLighting accentColor="#3B9E78" />
+      <ConcreteCuringPlant />
+      <OrbitControls enablePan enableZoom enableDamping target={[0, 1.5, 0]} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} />
     </Canvas>
   );
 }

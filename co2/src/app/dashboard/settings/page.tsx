@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { Settings, DollarSign, Shield, Layers, Eye, LogOut } from 'lucide-react';
 
 export default function SettingsPage() {
-  const { currency, setCurrency, demoMode, toggleDemoMode, sidebarCollapsed, toggleSidebar } = useAppStore();
+  const { currency, setCurrency, sidebarCollapsed, toggleSidebar } = useAppStore();
   const { profile, role, logout } = useAuthStore();
   const { industryConfig, selectedIndustry } = useIndustryStore();
   const currencies = getSupportedCurrencies();
@@ -102,12 +102,6 @@ export default function SettingsPage() {
               <span>Sidebar Collapsed</span>
               <button className={`btn btn--sm ${sidebarCollapsed ? 'btn--primary' : 'btn--secondary'}`} onClick={toggleSidebar}>
                 {sidebarCollapsed ? 'Yes' : 'No'}
-              </button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
-              <span>Demo Mode</span>
-              <button className={`btn btn--sm ${demoMode ? 'btn--danger' : 'btn--secondary'}`} onClick={toggleDemoMode}>
-                {demoMode ? 'Enabled' : 'Disabled'}
               </button>
             </div>
           </div>

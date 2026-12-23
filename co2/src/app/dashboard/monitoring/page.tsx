@@ -6,18 +6,15 @@ import {
 } from 'recharts';
 import { useIoTStore } from '@/stores/iotStore';
 import { useIndustryStore } from '@/stores/industryStore';
-import { useAppStore } from '@/stores/appStore';
-import { generateDemoTrendData } from '@/lib/demo/demoData';
-import { Activity, Wifi, WifiOff, Clock, AlertTriangle, Cpu, Radio, ShieldCheck, AlertOctagon } from 'lucide-react';
+import { Activity, Wifi, WifiOff, Clock, Radio } from 'lucide-react';
 
 export default function MonitoringPage() {
   const {
-    co2_ppm, pump, approval, emergencyStop, status, isConnected, lastUpdated, history
+    co2_ppm, pump, approval, emergencyStop, status, isConnected, lastUpdated, history, wasteStreams
   } = useIoTStore();
   const { industryConfig, selectedIndustry } = useIndustryStore();
-  const { demoMode } = useAppStore();
 
-  const trendDataDemo = useMemo(() => generateDemoTrendData(30), []);
+  const wasteRecords = useMemo(() => Object.values(wasteStreams || {}), [wasteStreams]);
 
   if (!industryConfig) return null;
 
@@ -31,14 +28,18 @@ export default function MonitoringPage() {
         { label: 'Emergency Interlock', value: emergencyStop ? 'ACTIVE' : 'NORMAL', unit: '', isLive: isConnected, isEmergency: emergencyStop, color: emergencyStop ? '#EF4444' : '#22C55E' },
         { label: 'Firmware Telemetry', value: status || (isConnected ? 'ONLINE' : 'OFFLINE'), unit: '', isLive: isConnected },
       ]
-    : industryConfig.kpis.map((kpi) => ({
-        label: kpi.label,
-        value: demoMode ? (Math.random() * 100).toFixed(1) : '—',
-        unit: kpi.unit,
-        isLive: false,
-        color: undefined,
-        isEmergency: false,
-      }));
+    : industryConfig.kpis.map((kpi, idx) => {
+        const rec = wasteRecords[idx];
+        const rawVal = rec ? (rec.value ?? rec.quantity ?? null) : null;
+        return {
+          label: kpi.label,
+          value: rawVal !== null ? String(rawVal) : '—',
+          unit: kpi.unit,
+          isLive: isConnected && rawVal !== null,
+          color: undefined,
+          isEmergency: false,
+        };
+      });
 
   const chartData = isCO2
     ? history.length > 0
@@ -46,7 +47,10 @@ export default function MonitoringPage() {
       : co2_ppm !== null
       ? [{ time: 'Now', value: co2_ppm }]
       : []
-    : trendDataDemo;
+    : wasteRecords.slice(-30).map((r, idx) => ({
+        time: String(r.timestamp ?? r.time ?? `#${idx + 1}`),
+        value: Number(r.value ?? r.quantity ?? 0) || 0,
+      }));
 
   return (
     <div>
@@ -73,7 +77,6 @@ export default function MonitoringPage() {
               Last Packet: {new Date(lastUpdated).toLocaleTimeString()}
             </span>
           )}
-          {demoMode && !isCO2 && <span className="status-badge status-badge--demo"><AlertTriangle size={10} /> DEMO</span>}
         </div>
       </div>
 
@@ -153,7 +156,7 @@ export default function MonitoringPage() {
               {sensor.value ?? '—'}
               {sensor.unit && <span className="kpi-card__unit">{sensor.unit}</span>}
             </div>
-            {!sensor.isLive && !demoMode && (
+            {!sensor.isLive && (
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
                 Awaiting IoT packet
               </span>
@@ -169,7 +172,7 @@ export default function MonitoringPage() {
             {isCO2 ? 'Live CO₂ Stream — Real-time Readings' : 'Sensor Trend'}
           </span>
           <span className="text-xs text-tertiary">
-            {isCO2 ? `${history.length} readings received` : 'Simulated Trend'}
+            {isCO2 ? `${history.length} readings received` : `${chartData.length} Firebase readings`}
           </span>
         </div>
         <div className="chart-container__body">

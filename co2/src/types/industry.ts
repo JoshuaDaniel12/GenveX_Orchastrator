@@ -1,6 +1,6 @@
 /* ---- Industry Types ---- */
 
-export type IndustryKey = 'co2' | 'steel_iron' | 'energy_thermal' | 'aluminum';
+export type IndustryKey = 'co2' | 'steel_iron' | 'energy_thermal' | 'aluminum' | 'thermoelectric';
 
 export interface WasteStream {
   id: string;

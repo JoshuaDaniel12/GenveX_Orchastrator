@@ -90,12 +90,11 @@ export default function LoginPage() {
         <div className={styles.formContainer}>
           {/* Brand */}
           <div className={styles.brand}>
-            <div className={styles.brandIcon}>
-              <Logo size={28} />
+            <div className={styles.brandIcon} style={{ background: 'transparent', width: 'auto', padding: 0 }}>
+              <Logo size={36} />
             </div>
             <div>
-              <h1 className={styles.brandName}>ValorTwin</h1>
-              <p className={styles.brandTagline}>Industrial Digital Twin Platform</p>
+              <p className={styles.brandTagline}>Turning Industrial Waste Into Valuable Resources.</p>
             </div>
           </div>
 
